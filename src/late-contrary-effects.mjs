@@ -27,7 +27,8 @@ export const lightConfirmationFailureReasons = Object.freeze([
   "closed",
   "unsupported",
   "busy",
-  "unavailable",
+  "no_evidence",
+  "request_failed",
 ]);
 
 // Events retain the routing identity on the authenticated control plane only.
@@ -132,7 +133,7 @@ export function createLightConfirmations({
         throw fail("light_confirmation_closed");
       const result = confirmation(raw, msg.intent);
       if (!result.confirmed || result.observedValue !== result.desiredValue) {
-        observeFailure?.(failureEvidence(raw) ?? (result.confirmed ? "contrary" : result.reason ?? "unavailable"));
+        observeFailure?.(failureEvidence(raw) ?? (result.confirmed ? "contrary" : result.reason ?? "no_evidence"));
       }
       return result;
     } catch (error) {

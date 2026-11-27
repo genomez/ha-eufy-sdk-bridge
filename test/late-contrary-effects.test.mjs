@@ -198,10 +198,13 @@ test("failed light evidence is retained for diagnostics while the reply stays un
     assert.equal(Object.hasOwn(first, "failureReason"), false);
     evidence = "private-text";
     await manager.execute({}, { sn: "synthetic", intent: 7 }, record);
-    assert.deepEqual(reasons, ["ack_only", "unavailable"]);
+    assert.deepEqual(reasons, ["ack_only", "no_evidence"]);
+    diagnostics.recordLightConfirmation("failed", "request_failed");
     const counters = diagnostics.diagnostics(false).lateContraryEffects.confirmationFailuresByReason;
     assert.equal(counters.ack_only, 1);
-    assert.equal(counters.unavailable, 1);
+    assert.equal(counters.no_evidence, 1);
+    assert.equal(counters.request_failed, 1);
+    assert.equal(Object.hasOwn(counters, "unavailable"), false);
     counters.ack_only = 9;
     assert.equal(diagnostics.diagnostics(false).lateContraryEffects.confirmationFailuresByReason.ack_only, 1);
     assert.deepEqual(

@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "version": "0.3.1-s1.experimental.17",
   "publishedBase": "744e986345cab38aa1e40e692f69ee0f1acdf636",
-  "sdkCommit": "c2765a3b28917fe3273f778747b8316981ae2339",
-  "sdkArchiveSha256": "8f2b524102565b9dc94a698cadb438a5f02c9fb4b70f8c8c8cb7dfbab97f66f5",
-  "sdkArchiveIntegrity": "sha512-vyWM3k+9gEDW9pm7wJuLSqmiP5asVgxG3imNWoBYebfq/Tt3kWLC3cA86OLabuZWmePeXhP8/ufrqUnZdlZ1Ww==",
-  "sdkBundleSha256": "d0408463f05509b40b73e44d27f68bfdf81030af0db55db6ebb93706ebc6904c",
+  "sdkCommit": "66348bd858c209a9e3a5a6eab44d526bb8ebddf0",
+  "sdkArchiveSha256": "cbbcaf194134876a6a82c58e0b8fd3c570a9e68a286bd5b735d619ffa4e2fa61",
+  "sdkArchiveIntegrity": "sha512-F7rzXjiGUewXAcLZ8pkNVsu0b6cWAgPLOyQhyZQEWToIYASpfhf4Fselom5NpUO7UkrM+4itkuLqUiHnYNQ18Q==",
+  "sdkBundleSha256": "66f7a5966b8051412f50894e5800fa78364a92585f21be052976bc12edcd4ee3",
   "files": {
     ".env.example": {
       "bytes": 4167,
@@ -25,7 +25,7 @@
     },
     "BUILD_PROVENANCE.json": {
       "bytes": 575,
-      "sha256": "306026b3f18f6c53d347ab7bad144554309d1af0043ac8f8b4373eb65641b2c3"
+      "sha256": "cc05c0fe4165c8025812124d65f335eb1b663d3dc426b0dc82e3edd14ef29630"
     },
     "CONTRIBUTING.md": {
       "bytes": 974,
@@ -141,7 +141,7 @@
     },
     "package-lock.json": {
       "bytes": 26652,
-      "sha256": "9da62f320f2a042e892594eaf295eacdc50153e2fcef999938add8a41d0a4a46"
+      "sha256": "d341cc5d7c139aabc1c9b675f4071e336f3c32d6eef87111066a6a4a99d9c181"
     },
     "package.json": {
       "bytes": 1333,
@@ -272,8 +272,8 @@
       "sha256": "15ced429e0b934bc5cd5f0114c0e07c4dfdd5682405eb0df082679552c4a62fa"
     },
     "src/late-contrary-effects.mjs": {
-      "bytes": 5738,
-      "sha256": "ff55a9bf7b3329caf4acf1504f0daa92334e8217b476a18353659a53168c1f6a"
+      "bytes": 5758,
+      "sha256": "b82e5dfd15e9620b466d06b296c8caa062a6e26375c6cbc92c1fc25fc533fb7a"
     },
     "src/late-name-check.mjs": {
       "bytes": 25648,
@@ -440,8 +440,8 @@
       "sha256": "8986f17cd215b443abfc24d4670b944ac03b0b8bbb5f2656dd6af5b530285157"
     },
     "src/ws-server.mjs": {
-      "bytes": 28555,
-      "sha256": "f1c581bd66b2e824ec198e949026f5afe6b9ed97756bdd90e20d35342cdfbd68"
+      "bytes": 28558,
+      "sha256": "d5951a1177828f28cb2afb4bff52d1aab7067e29e5c4040c1be8971e0601123d"
     },
     "streams.mjs": {
       "bytes": 5520,
@@ -636,8 +636,8 @@
       "sha256": "1667e49e2bb67265128f2cdfc9d1f4c91d29aa913c532f7b962b7c83ee6a0d6c"
     },
     "test/late-contrary-effects.test.mjs": {
-      "bytes": 32384,
-      "sha256": "b9eb7352a7740ec3e222f4d59a8317a5804d634d8e1c85ed01270896b3ccd84e"
+      "bytes": 32564,
+      "sha256": "56df6d22c84a35a7eb89f450eb93c42d86096c7da8c2856f47206de98b7ae565"
     },
     "test/late-effect-log.test.mjs": {
       "bytes": 2801,
