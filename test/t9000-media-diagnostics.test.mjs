@@ -2,6 +2,8 @@ import "./fixtures/no-socket-guard.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createMediaDiagnostics } from "../src/t9000-media-diagnostics.mjs";
+import { createDiagnostics } from "../src/diagnostics.mjs";
+import { createState } from "../src/state.mjs";
 
 function fixture() {
   let time = 0;
@@ -23,6 +25,39 @@ test("media snapshot exposes schema 3 and the stall threshold", () => {
   assert.equal(diagnostics.snapshot().schemaVersion, 3);
   assert.equal(diagnostics.snapshot().stallGapMs, 10_000);
   assert.equal(createMediaDiagnostics(), null);
+});
+
+test("classifies SDK keyframe failures and current RTC start failures without retaining exception text", () => {
+  for (const [message, reason] of [
+    ["no clean keyframe within 20000ms (source state: warming)", "keyframe_timeout"],
+    ["timeout waiting for a clean keyframe", "keyframe_timeout"],
+    ["source ended before a keyframe (state: idle)", "keyframe_source_ended"],
+    ["rtc live channel 2: first IDR frame timed out", "first_video_timeout"],
+    ["rtc live channel 2: command channel not open", "start_send_refused"],
+    ["[rtc] channel 2 live start rejected: -108", "start_rejected"],
+    ["rtc live channel 2: session closed", "session_closed"],
+  ]) {
+    const f = fixture();
+    f.attempt.fail(new Error(message), "acquire");
+    assert.equal(f.row().error, reason);
+    assert.equal(JSON.stringify(f.row()).includes(message), false);
+  }
+});
+
+test("keyframe counters distinguish media surfaces and detach their diagnostics output", () => {
+  const diagnostics = createDiagnostics({ eufy: {}, state: createState() });
+  diagnostics.recordMediaFailure("snapshot", new Error("no clean keyframe within 15000ms"));
+  diagnostics.recordMediaFailure("streamAcquire", new Error("timeout waiting for a clean keyframe"));
+  diagnostics.recordMediaFailure("streamFeed", new Error("source ended before a keyframe"));
+  diagnostics.recordMediaFailure("streamFeed", new Error("private-text"));
+  const snapshot = diagnostics.diagnostics(false).mediaFailures;
+  assert.deepEqual(snapshot, {
+    snapshot: { keyframe_timeout: 1, keyframe_source_ended: 0 },
+    streamAcquire: { keyframe_timeout: 1, keyframe_source_ended: 0 },
+    streamFeed: { keyframe_timeout: 0, keyframe_source_ended: 1 },
+  });
+  snapshot.streamFeed.keyframe_source_ended = 0;
+  assert.equal(diagnostics.diagnostics(false).mediaFailures.streamFeed.keyframe_source_ended, 1);
 });
 
 test("media chunk stamps advance while first byte stays fixed and max gap retains the largest", () => {

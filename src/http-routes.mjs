@@ -349,6 +349,7 @@ export function createHttpHandler(ctx) {
             ({ jpeg } = await cam.snapshotLive());
             why = "";
           } catch (e) {
+            ctx.recordMediaFailure?.("snapshot", e);
             why = `live burst failed: ${e?.message ?? e}`;
           }
         } else if (await servePersisted(why)) {
@@ -374,6 +375,7 @@ export function createHttpHandler(ctx) {
         if (await servePersisted(why || "no image from the camera")) return;
         return json(res, 404, { error: "no image available", reason: why });
       } catch (e) {
+        ctx.recordMediaFailure?.("snapshot", e);
         if (await servePersisted(`snapshot failed: ${e?.message ?? e}`)) return;
         return json(res, 502, { error: publicError(e) });
       }
@@ -491,6 +493,7 @@ export function createHttpHandler(ctx) {
       const onFeedError = (error) => {
         if (closed) return;
         mediaAttempt?.fail(error, "feed");
+        ctx.recordMediaFailure?.("streamFeed", error);
         truncatedResponse = true;
         ctx.noteStreamFailure?.(sn);
         cleanup();
@@ -609,6 +612,7 @@ export function createHttpHandler(ctx) {
         const admissionError = WEBRTC_ERRORS.has(e?.code);
         releaseClipLive?.();
         mediaAttempt?.fail(e, "acquire");
+        ctx.recordMediaFailure?.("streamAcquire", e);
         const superseded =
           e?.name === "StreamClientSupersededError" ||
           (usedStreamClient && acquiredStreamClient && dropClient(sn, acquiredStreamClient) === false);

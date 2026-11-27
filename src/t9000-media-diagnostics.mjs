@@ -8,6 +8,7 @@ const MEDIA_STALL_GAP_MS = 10_000;
 const CONSUMER_LIMIT = 32;
 const FORMATS = new Set(["rtsp", "webrtc", "hls/fmp4", "hls/mpegts", "mp4", "mpegts", "mjpeg"]);
 const PROTOCOLS = new Set(["rtsp+tcp", "http", "ws"]);
+export const keyframeFailureReasons = Object.freeze(["keyframe_timeout", "keyframe_source_ended"]);
 
 // Only data properties and finite categories enter retained evidence. Headers are
 // reported/spoofable attributes, never proof of an application or human owner.
@@ -79,14 +80,24 @@ export function classifyMediaError(error) {
     const value = Object.getOwnPropertyDescriptor(error, "message")?.value;
     if (typeof value !== "string" || value.length > 1024) return "other";
     if (value === "rtc live: station play slot already in use by another camera") return "slot_busy";
-    if (/^rtc live [A-Za-z0-9_-]{1,128}#\d{1,5}: first IDR frame timed out$/.test(value)) return "first_video_timeout";
-    if (/^\[rtc\] [A-Za-z0-9_-]{1,128}#\d{1,5} live start rejected: -?\d{1,10}$/.test(value)) return "start_rejected";
-    if (/^rtc live [A-Za-z0-9_-]{1,128}#\d{1,5}: command channel not open$/.test(value)) return "start_send_refused";
+    if (
+      own(error, "reason") === "no-keyframe" ||
+      /^no clean keyframe within \d+ms(?: \(source state: [a-z_-]+\))?$/i.test(value) ||
+      value === "timeout waiting for a clean keyframe"
+    )
+      return "keyframe_timeout";
+    if (/^source ended before a keyframe(?: \(state: [a-z_-]+\))?$/i.test(value)) return "keyframe_source_ended";
+    if (/^rtc live (?:channel |[A-Za-z0-9_-]{1,128}#)\d{1,5}: first IDR frame timed out$/.test(value))
+      return "first_video_timeout";
+    if (/^\[rtc\] (?:channel |[A-Za-z0-9_-]{1,128}#)\d{1,5} live start rejected: -?\d{1,10}$/.test(value))
+      return "start_rejected";
+    if (/^rtc live (?:channel |[A-Za-z0-9_-]{1,128}#)\d{1,5}: command channel not open$/.test(value))
+      return "start_send_refused";
     if (value === "RTC live session closed during start") return "session_closed";
     if (
       value === "RTC session closed" ||
       value === "RTC session closed while opening" ||
-      /^rtc live [A-Za-z0-9_-]{1,128}#\d{1,5}: session closed$/.test(value) ||
+      /^rtc live (?:channel |[A-Za-z0-9_-]{1,128}#)\d{1,5}: session closed$/.test(value) ||
       /^rtc: [A-Za-z0-9_-]{1,128} session closed before the command channel opened$/.test(value)
     )
       return "session_closed";

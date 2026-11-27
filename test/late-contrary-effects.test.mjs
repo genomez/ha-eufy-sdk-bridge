@@ -6,7 +6,12 @@ import { EventEmitter, once } from "node:events";
 import { WebSocket } from "ws";
 import { createBridgeService } from "../src/service.mjs";
 import { loadConfig } from "../src/config.mjs";
-import { createLightConfirmations, lateContraryEvent, lateContraryStates } from "../src/late-contrary-effects.mjs";
+import {
+  createLightConfirmations,
+  lateContraryEvent,
+  lateContraryStates,
+  lightConfirmationFailureReasons,
+} from "../src/late-contrary-effects.mjs";
 import { pilotLog } from "../src/pilot-log.mjs";
 import { createBoundedStateWrites } from "../src/bounded-state-writes.mjs";
 import { createDiagnostics } from "../src/diagnostics.mjs";
@@ -113,6 +118,9 @@ socketTest(
         verification_exhausted: 1,
         confirmationsCompleted: 1,
         confirmationsFailed: 0,
+        confirmationFailuresByReason: Object.fromEntries(
+          lightConfirmationFailureReasons.map((reason) => [reason, reason === "contrary" ? 1 : 0]),
+        ),
       });
       snapshot.lateContraryEffects.contrary = 999;
       assert.equal(f.service.ctx.diagnostics(false).lateContraryEffects.contrary, 1);
@@ -163,6 +171,48 @@ test("confirmation preserves only the finite verification exhaustion reason", as
     } finally {
       invalid.stop();
     }
+  }
+});
+
+test("failed light evidence is retained for diagnostics while the reply stays unchanged", async () => {
+  const reasons = [];
+  let evidence = "ack_only";
+  const manager = createLightConfirmations({
+    eufy: {
+      confirmLateContraryEffect: async () => ({
+        ...result(),
+        observedValue: undefined,
+        confirmed: false,
+        failureReason: evidence,
+      }),
+    },
+  });
+  const diagnostics = createDiagnostics({ eufy: {}, state: createState() });
+  const record = (reason) => {
+    reasons.push(reason);
+    diagnostics.recordLightConfirmation("completed", reason);
+  };
+  try {
+    const first = await manager.execute({}, { sn: "synthetic", intent: 7 }, record);
+    assert.equal(first.confirmed, false);
+    assert.equal(Object.hasOwn(first, "failureReason"), false);
+    evidence = "private-text";
+    await manager.execute({}, { sn: "synthetic", intent: 7 }, record);
+    assert.deepEqual(reasons, ["ack_only", "unavailable"]);
+    const counters = diagnostics.diagnostics(false).lateContraryEffects.confirmationFailuresByReason;
+    assert.equal(counters.ack_only, 1);
+    assert.equal(counters.unavailable, 1);
+    counters.ack_only = 9;
+    assert.equal(diagnostics.diagnostics(false).lateContraryEffects.confirmationFailuresByReason.ack_only, 1);
+    assert.deepEqual(
+      capture(() => {
+        pilotLog("light_confirmation_failed", "ack_only");
+        pilotLog("light_confirmation_failed", "private-text");
+      }),
+      [{ event: "light_confirmation_failed", reason: "ack_only" }, { event: "light_confirmation_failed" }],
+    );
+  } finally {
+    manager.stop();
   }
 });
 

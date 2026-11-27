@@ -232,9 +232,10 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
         Number.isSafeInteger(id) || (typeof id === "string" && id.length > 0 && id.length <= 128) ? id : undefined;
       try {
         if (allowCommand && !allowCommand(msg)) throw { code: "light_confirmation_invalid" };
-        const confirmation = await confirmations.execute(ws, msg);
-        ctx.recordLightConfirmation?.("completed");
-        pilotLog("light_confirmation_completed");
+        let reason;
+        const confirmation = await confirmations.execute(ws, msg, (failureReason) => (reason = failureReason));
+        ctx.recordLightConfirmation?.("completed", reason);
+        pilotLog("light_confirmation_completed", reason);
         return send(ws, { id: safeId, ok: true, confirmation });
       } catch (error) {
         const allowed = new Set([
@@ -245,8 +246,9 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
           "light_confirmation_failed",
         ]);
         const code = allowed.has(error?.code) ? error.code : "light_confirmation_failed";
-        ctx.recordLightConfirmation?.("failed");
-        pilotLog(code);
+        const reason = code === "light_confirmation_failed" ? "unavailable" : code.slice("light_confirmation_".length);
+        ctx.recordLightConfirmation?.("failed", reason);
+        pilotLog(code, reason);
         return send(ws, { id: safeId, ok: false, error: "Light confirmation failed", code });
       }
     }

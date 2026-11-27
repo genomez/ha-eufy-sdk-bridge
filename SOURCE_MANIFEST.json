@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "version": "0.3.1-s1.experimental.17",
   "publishedBase": "744e986345cab38aa1e40e692f69ee0f1acdf636",
-  "sdkCommit": "31680a941f633b53f187c8503fc01118c0488338",
-  "sdkArchiveSha256": "6dbb25b0224079272cf752600d923d9ba77e69592814bdaac93094fed1f15c9e",
-  "sdkArchiveIntegrity": "sha512-8NxO/z98Czoztwc8siwdNDl+Zw2sjD9S9BF+l7RlYknqObyIWdT+zPbKgV28Iy6kPamdHFAA++aBNOxQEckuQA==",
-  "sdkBundleSha256": "4a0c1a8fc50812e132f7c5b02776c278796bbfa1d18ffc494a725e9577cdc4e5",
+  "sdkCommit": "c2765a3b28917fe3273f778747b8316981ae2339",
+  "sdkArchiveSha256": "8f2b524102565b9dc94a698cadb438a5f02c9fb4b70f8c8c8cb7dfbab97f66f5",
+  "sdkArchiveIntegrity": "sha512-vyWM3k+9gEDW9pm7wJuLSqmiP5asVgxG3imNWoBYebfq/Tt3kWLC3cA86OLabuZWmePeXhP8/ufrqUnZdlZ1Ww==",
+  "sdkBundleSha256": "d0408463f05509b40b73e44d27f68bfdf81030af0db55db6ebb93706ebc6904c",
   "files": {
     ".env.example": {
       "bytes": 4167,
@@ -25,7 +25,7 @@
     },
     "BUILD_PROVENANCE.json": {
       "bytes": 575,
-      "sha256": "879e599e61a7e4f2352d227e7d6ef16ea62cf9d9b5d693b402a2fc8f8f04a050"
+      "sha256": "306026b3f18f6c53d347ab7bad144554309d1af0043ac8f8b4373eb65641b2c3"
     },
     "CONTRIBUTING.md": {
       "bytes": 974,
@@ -52,8 +52,8 @@
       "sha256": "beaffdb049b6e7377b4920169578564ed750e8f1b72eeeda3e280dc706c31d71"
     },
     "README.md": {
-      "bytes": 29954,
-      "sha256": "0b0e0565934c5fab3c0e013de87782d3b096f020acbccf19c0a53e6a33be6236"
+      "bytes": 31433,
+      "sha256": "77781bd6ba37e58a7b2cbb97bc8ee95f0506a323557c11e44ad898a219115317"
     },
     "RELEASE_NOTES.md": {
       "bytes": 2150,
@@ -141,7 +141,7 @@
     },
     "package-lock.json": {
       "bytes": 26652,
-      "sha256": "f19f9c49d38afdef7070e01b13324eb8c016a0bca7a5e8cb6702dca1e480b571"
+      "sha256": "9da62f320f2a042e892594eaf295eacdc50153e2fcef999938add8a41d0a4a46"
     },
     "package.json": {
       "bytes": 1333,
@@ -216,8 +216,8 @@
       "sha256": "1044430b06758837c0aa90e84cedfb7fd254eb00b93f4cee9ca4b3de492bb572"
     },
     "src/diagnostics.mjs": {
-      "bytes": 46330,
-      "sha256": "b2c588a406b14ef9a72dd89c769edf4e63a7cd163da75e0daa4113e08e9fc955"
+      "bytes": 47643,
+      "sha256": "5719888e510991f5e5a35cd4aaf1cef1032e76c19a0ab7573059f91f7d77edeb"
     },
     "src/event-image-store.mjs": {
       "bytes": 5857,
@@ -264,16 +264,16 @@
       "sha256": "3cbb1f4fcc5ff1975a4ba58240d04f5181d4240877bb96bd69faee64cd73ca36"
     },
     "src/http-routes.mjs": {
-      "bytes": 26883,
-      "sha256": "29549b11645d343d76a30087d492dfe18e79cd0dfee4167b2b3758df1948e460"
+      "bytes": 27094,
+      "sha256": "013acf907504d7195fc70ce49b10d76f35f400485cf8861c357430e5535ee802"
     },
     "src/inventory-evidence.mjs": {
       "bytes": 3857,
       "sha256": "15ced429e0b934bc5cd5f0114c0e07c4dfdd5682405eb0df082679552c4a62fa"
     },
     "src/late-contrary-effects.mjs": {
-      "bytes": 5011,
-      "sha256": "6fc55947591089490f1321c4c252b6acb422a4f8c71eaf9fb7376be73de24374"
+      "bytes": 5738,
+      "sha256": "ff55a9bf7b3329caf4acf1504f0daa92334e8217b476a18353659a53168c1f6a"
     },
     "src/late-name-check.mjs": {
       "bytes": 25648,
@@ -292,8 +292,8 @@
       "sha256": "efb5b0d1f557451ae5f6774274f83b6b5884389e86150b00b77acdae676f4cf7"
     },
     "src/pilot-log.mjs": {
-      "bytes": 11292,
-      "sha256": "bae71e8f89b6b451a5a94787e5d1c69d00661763b55e344679126ed503591529"
+      "bytes": 11506,
+      "sha256": "fce661f5f508adda4fd3f5f89fc25b1bda4d1dc2ae1fece9a0434a7686f228c7"
     },
     "src/power.mjs": {
       "bytes": 462,
@@ -376,8 +376,8 @@
       "sha256": "eb8a6e2c8740241217e9d6121353246045c0baf5c670168ecf8cc3d03c7cf89d"
     },
     "src/rtc-connection-evidence.mjs": {
-      "bytes": 14372,
-      "sha256": "5b3c216ef1d5f53336a4d768d178b40b4e18248aeac5ab358d9dd7d7563e3372"
+      "bytes": 15526,
+      "sha256": "78616c69104fc51fe13534a1cfd9444b51119cc1077cb6a9791e5e55038346aa"
     },
     "src/service.mjs": {
       "bytes": 8329,
@@ -412,8 +412,8 @@
       "sha256": "1682e5fd171b5575c3cb2f79bfda90c23a8916761e2e5ea06b196db8cbc469a9"
     },
     "src/t9000-media-diagnostics.mjs": {
-      "bytes": 10248,
-      "sha256": "508c2204caed2acadbd8afacf6c65843652755401942bca43a97a08d9e6bc532"
+      "bytes": 10772,
+      "sha256": "faad5532b460d6cd7f337dee0fd298ec005f9d3e62c46b432349b2854548dede"
     },
     "src/t9000-settings.mjs": {
       "bytes": 3058,
@@ -440,8 +440,8 @@
       "sha256": "8986f17cd215b443abfc24d4670b944ac03b0b8bbb5f2656dd6af5b530285157"
     },
     "src/ws-server.mjs": {
-      "bytes": 28338,
-      "sha256": "ff0c9624e19cd8cf6e9dbd757a5578f961df9e14a8eb5e100f274dbf69cd8022"
+      "bytes": 28555,
+      "sha256": "f1c581bd66b2e824ec198e949026f5afe6b9ed97756bdd90e20d35342cdfbd68"
     },
     "streams.mjs": {
       "bytes": 5520,
@@ -636,8 +636,8 @@
       "sha256": "1667e49e2bb67265128f2cdfc9d1f4c91d29aa913c532f7b962b7c83ee6a0d6c"
     },
     "test/late-contrary-effects.test.mjs": {
-      "bytes": 30557,
-      "sha256": "721e0083fc1279b1e51d6719020717fe3f61ab5b273debbf23e4d8d8488c0fe0"
+      "bytes": 32384,
+      "sha256": "b9eb7352a7740ec3e222f4d59a8317a5804d634d8e1c85ed01270896b3ccd84e"
     },
     "test/late-effect-log.test.mjs": {
       "bytes": 2801,
@@ -796,8 +796,8 @@
       "sha256": "34b66261fca3e717e097e1ccc0fa9104fbb7314abb20ccaba679b5a7bed341f2"
     },
     "test/rtc-connection-evidence.test.mjs": {
-      "bytes": 23427,
-      "sha256": "080fa075393b78755c072d58a42e95e1615e0c6ca89ada328adbf06580e8737c"
+      "bytes": 24609,
+      "sha256": "cc6416df618759c9036f0ac5be9ba5e9a4015561ffb6ccebf5066f460f602839"
     },
     "test/rtc-keepalive.test.mjs": {
       "bytes": 3032,
@@ -844,8 +844,8 @@
       "sha256": "7495080b03c94b882c310cc4d8dc1ec034f5b9801ec9960059d87d8ef41100a0"
     },
     "test/t9000-media-diagnostics.test.mjs": {
-      "bytes": 5027,
-      "sha256": "d90dafd54d26f9e6d68bf5c6561a83a8a86fe1f211e30e35543087faef80c602"
+      "bytes": 6994,
+      "sha256": "e0f7f8d17119eae3036bb066fdf44cdf49a975ce5e57a4b806f2040105b0bcfb"
     },
     "test/t9000-settings-manifest.test.mjs": {
       "bytes": 16284,

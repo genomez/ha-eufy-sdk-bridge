@@ -50,6 +50,40 @@ function snapshot(eufy) {
   return createDiagnostics({ eufy, state: createState() }).diagnostics(false);
 }
 
+test("projects detached live timing with a strict row schema and a bounded history", () => {
+  const row = {
+    channel: 2,
+    startedAtMs: 1000,
+    startSentMs: 0,
+    startResponseMs: 5,
+    firstPortalMediaMs: 10,
+    firstParsedVideoMs: 11,
+    firstUsableKeyframeMs: null,
+    lastValidVideoMs: 20,
+    lastValidVideoAgeMs: 15,
+    endedMs: null,
+    framingRejects: {
+      portal_header: 0,
+      portal_extent: 1,
+      body_header: 0,
+      body_extent: 0,
+      codec: 0,
+      annex_b: 0,
+      parameter_sets: 0,
+    },
+  };
+  const raw = { ...sample(), liveTiming: { limit: 16, recent: [row] } };
+  const result = snapshot({ getRtcConnectionDiagnostics: () => raw }).rtcConnections;
+  assert.deepEqual(result.liveTiming, raw.liveTiming);
+  result.liveTiming.recent[0].framingRejects.portal_extent = 8;
+  assert.equal(row.framingRejects.portal_extent, 1);
+  for (const recent of [Array(17).fill(row), [{ ...row, raw: "private" }], [{ ...row, startSentMs: -1 }]]) {
+    const sanitized = rtcConnectionEvidence({ ...raw, liveTiming: { limit: 16, recent } });
+    assert.equal(sanitized.liveTiming, null);
+    assert.deepEqual(sanitized.active, result.active);
+  }
+});
+
 function failureHistory() {
   const recent = Array.from({ length: 32 }, (_, i) => ({
     ...sample().terminal[0],

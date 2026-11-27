@@ -15,6 +15,20 @@ const fail = (code) => Object.assign(new Error("Light confirmation failed"), { c
 const validIntent = (n) => Number.isSafeInteger(n) && n > 0;
 const validAge = (n) => Number.isFinite(n) && n >= 0 && n <= 600000;
 const validSerial = (n) => typeof n === "string" && n.length > 0 && n.length <= 128;
+export const lightConfirmationFailureReasons = Object.freeze([
+  "ack_only",
+  "no_report",
+  "other_channel",
+  "contrary",
+  "stale",
+  "read_budget_exhausted",
+  "unverified",
+  "invalid",
+  "closed",
+  "unsupported",
+  "busy",
+  "unavailable",
+]);
 
 // Events retain the routing identity on the authenticated control plane only.
 export function lateContraryEvent(raw) {
@@ -41,6 +55,14 @@ export function lateContraryEvent(raw) {
     state: raw.state,
     recoveryBusy: raw.recoveryBusy,
   };
+}
+
+function failureEvidence(raw) {
+  try {
+    const value = Object.getOwnPropertyDescriptor(raw, "failureReason")?.value;
+    if (lightConfirmationFailureReasons.includes(value)) return value;
+  } catch {}
+  return undefined;
 }
 
 function confirmation(raw, intent) {
@@ -80,7 +102,7 @@ export function createLightConfirmations({
     closed = new WeakSet();
   let active = 0,
     stopped = false;
-  async function execute(owner, msg) {
+  async function execute(owner, msg, observeFailure) {
     if (stopped || closed.has(owner) || !available()) throw fail("light_confirmation_closed");
     if (typeof eufy.confirmLateContraryEffect !== "function") throw fail("light_confirmation_unsupported");
     if (!validSerial(msg.sn) || !validIntent(msg.intent)) throw fail("light_confirmation_invalid");
@@ -108,7 +130,11 @@ export function createLightConfirmations({
       ]);
       if (controller.signal.aborted || stopped || closed.has(owner) || !available())
         throw fail("light_confirmation_closed");
-      return confirmation(raw, msg.intent);
+      const result = confirmation(raw, msg.intent);
+      if (!result.confirmed || result.observedValue !== result.desiredValue) {
+        observeFailure?.(failureEvidence(raw) ?? (result.confirmed ? "contrary" : result.reason ?? "unavailable"));
+      }
+      return result;
     } catch (error) {
       const codes = new Set(["light_confirmation_closed", "light_confirmation_failed"]);
       throw fail(codes.has(error?.code) ? error.code : "light_confirmation_failed");

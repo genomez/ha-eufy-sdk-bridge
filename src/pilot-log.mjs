@@ -1,5 +1,6 @@
 /** Modified for genomez S1 experimental source preview, 2026-10-18. */
 import { conversionStderr, endReasons, progressivePumpStages, stderrCategories } from "./recordings-job-evidence.mjs";
+import { lightConfirmationFailureReasons } from "./late-contrary-effects.mjs";
 // A finite event vocabulary; no identifiers, payloads or exception text enter stdout.
 const events = new Set([
   "command_started",
@@ -265,9 +266,11 @@ export function pilotProgressiveRecord(line) {
   return undefined;
 }
 
-export function pilotLog(event) {
+export function pilotLog(event, reason) {
   if (!events.has(event)) return;
   const record = { event };
+  if (event.startsWith("light_confirmation_") && lightConfirmationFailureReasons.includes(reason))
+    record.reason = reason;
   if (logTimestamps) record.ts = new Date().toISOString();
   process.stdout.write(JSON.stringify(record) + "\n");
 }

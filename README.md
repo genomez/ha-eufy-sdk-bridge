@@ -364,6 +364,31 @@ Quick-start progressive playback defaults to 15 fps with a 3000 ms playable
 threshold. `RECORDINGS_PROGRESSIVE_FPS=off` disables it; live `progressive.json`
 continues to override startup settings.
 
+### Live media and light confirmation diagnostics
+
+`/diagnostics.rtcConnections.liveTiming.recent` holds up to 16 T9000 RTC live
+sessions. Each row gives the camera channel and UTC Unix milliseconds for
+`startedAtMs`. The start send, matching response, first portal media packet,
+first parsed video unit, first keyframe accepted by the live source, last valid
+video and source end use monotonic millisecond offsets from that start.
+Unobserved milestones are `null`. `lastValidVideoAgeMs` is measured at the
+diagnostics read, and `framingRejects` counts rejected packets by fixed reason.
+
+`/diagnostics.mediaFailures` counts `keyframe_timeout` and
+`keyframe_source_ended` separately for snapshot, stream acquisition and stream
+feed errors. Optional `t9000Media.recent` includes the classified stream error
+when `BRIDGE_T9000_MEDIA_DIAGNOSTICS=1`.
+
+`/diagnostics.lateContraryEffects.confirmationFailuresByReason` counts
+unverified or contrary light confirmations and confirmation request errors.
+`ack_only` means the command was acknowledged and the observer has no camera
+report for the intent. `no_report` also lacks that acknowledgement.
+`other_channel` means another channel on the station reported, `contrary`
+means the target reported the opposite value, and `stale` means the target
+report predates the send. The counters also cover exhausted reads, unverified
+evidence and request failures. Pilot log confirmation events carry the same
+fixed reason when one is available.
+
 ### Local SDK test flow
 
 Build the sibling SDK with `npm run build`, then run the bridge suite against its

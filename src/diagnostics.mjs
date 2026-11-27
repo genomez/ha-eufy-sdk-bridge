@@ -21,6 +21,8 @@ import {
 import { requestEvidence } from "./request-evidence.mjs";
 import { deviceListEvidence } from "./device-list-evidence.mjs";
 import { cloudHttpEvidence, propertyPreparationEvidence } from "./cloud-work-evidence.mjs";
+import { classifyMediaError, keyframeFailureReasons } from "./t9000-media-diagnostics.mjs";
+import { lightConfirmationFailureReasons } from "./late-contrary-effects.mjs";
 import * as sdk from "@mega-yfue/eufy-sdk";
 
 const RTC_COMMAND_FAILURE_LIMIT = 32;
@@ -46,6 +48,7 @@ export const sdkErrorKinds = ["connect_timeout", ...readFailures.values(), "sess
 const refreshKinds = new Set([...sdkErrorKinds, "empty_response"]);
 const number = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
 const boolean = (value) => (typeof value === "boolean" ? value : null);
+const countReasons = (keys) => Object.fromEntries(keys.map((key) => [key, 0]));
 const signedNumber = (value) => (Number.isInteger(value) && value >= -2147483648 && value <= 2147483647 ? value : null);
 function ownDataValue(raw, key) {
   try {
@@ -855,7 +858,7 @@ function thumbnailCounters(raw, sdk = false) {
 /** Cached diagnostics; reading this snapshot never opens a device or cloud connection. */
 export function createDiagnostics(ctx, now = Date.now) {
   let account = ctx.eufy.api?.auth?.userId;
-  let errors, commands, detections, detectionDedupe, windows, contrary, camera;
+  let errors, commands, detections, detectionDedupe, windows, contrary, confirmationFailures, mediaFailures, camera;
   function reset() {
     camera = createCameraHealthDiagnostics(now);
     contrary = {
@@ -870,6 +873,12 @@ export function createDiagnostics(ctx, now = Date.now) {
       verification_exhausted: 0,
       confirmationsCompleted: 0,
       confirmationsFailed: 0,
+    };
+    confirmationFailures = countReasons(lightConfirmationFailureReasons);
+    mediaFailures = {
+      snapshot: countReasons(keyframeFailureReasons),
+      streamAcquire: countReasons(keyframeFailureReasons),
+      streamFeed: countReasons(keyframeFailureReasons),
     };
     windows = createCommandWindows();
     errors = { count: 0, lastAtMs: null, lastKind: null, lastOrigin: null, byOrigin: {}, recent: [] };
@@ -930,11 +939,19 @@ export function createDiagnostics(ctx, now = Date.now) {
       )
         contrary[state] = Math.min(Number.MAX_SAFE_INTEGER, contrary[state] + 1);
     },
-    recordLightConfirmation(outcome) {
+    recordLightConfirmation(outcome, reason) {
       scope();
       const key =
         outcome === "completed" ? "confirmationsCompleted" : outcome === "failed" ? "confirmationsFailed" : null;
       if (key) contrary[key] = Math.min(Number.MAX_SAFE_INTEGER, contrary[key] + 1);
+      if (lightConfirmationFailureReasons.includes(reason))
+        confirmationFailures[reason] = Math.min(Number.MAX_SAFE_INTEGER, confirmationFailures[reason] + 1);
+    },
+    recordMediaFailure(surface, error) {
+      scope();
+      const reason = classifyMediaError(error);
+      if (Object.hasOwn(mediaFailures, surface) && keyframeFailureReasons.includes(reason))
+        mediaFailures[surface][reason] = Math.min(Number.MAX_SAFE_INTEGER, mediaFailures[surface][reason] + 1);
     },
     recordDetectionDedupe(outcome, cacheSize) {
       scope();
@@ -1298,7 +1315,12 @@ export function createDiagnostics(ctx, now = Date.now) {
             evictedFailures: commands.failureRetention.evictedFailures,
           },
         },
-        lateContraryEffects: { ...contrary },
+        lateContraryEffects: { ...contrary, confirmationFailuresByReason: { ...confirmationFailures } },
+        mediaFailures: {
+          snapshot: { ...mediaFailures.snapshot },
+          streamAcquire: { ...mediaFailures.streamAcquire },
+          streamFeed: { ...mediaFailures.streamFeed },
+        },
       };
       if (collect) windows.collect(snapshot, snapshot.observedAtMs);
       return collect ? { ...snapshot, completedCommandWindows: windows.snapshot() } : snapshot;
