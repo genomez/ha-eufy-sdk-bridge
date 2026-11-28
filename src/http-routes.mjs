@@ -14,6 +14,7 @@ import path from "node:path";
 import { streamClientFor, dropStreamClient } from "../streams.mjs";
 import { createLiveStillTap } from "./live-still.mjs";
 import { WEBRTC_ERRORS, webrtcError } from "./webrtc-relay.mjs";
+import { T9000_TIMING_VARIANTS, t9000TimingSource } from "../go2rtc-config.mjs";
 
 function json(res, code, body) {
   const s = redactSecrets(JSON.stringify(body));
@@ -46,6 +47,13 @@ export function createHttpHandler(ctx) {
   const consumerLogMs = ctx.streamConsumerLogMs ?? STREAM_CONSUMER_LOG_MS;
   const { flags } = ctx.state;
   const { streaming, idleSuspended, activeStreams, lastPullAttempt, rtspLastActive } = ctx.state;
+  const timingSource = ctx.t9000TimingSource ?? t9000TimingSource;
+  const patchGo2rtcSource = ctx.patchGo2rtcSource ?? (async (sn, src) => {
+    const query = `name=${encodeURIComponent(sn)}&src=${encodeURIComponent(src)}`;
+    const r = await fetch(`http://127.0.0.1:${GO2RTC_API_PORT}/api/streams?${query}`, { method: "PATCH" });
+    return r.ok;
+  });
+  const timingVariants = new Map(); // sn -> variant switched since startup; absent means "default"
 
   // Ask go2rtc who is CONSUMING a stream (its remote address / user-agent / protocol) and log each — so
   // a stream that keeps opening "by itself" can be traced to the real viewer (an HA card, a recording,
@@ -257,6 +265,27 @@ export function createHttpHandler(ctx) {
         error: "not authenticated",
         auth: ctx.authStatus(),
       });
+
+    // Live-view timing A/B aid: GET lists the variants in use; POST /liveview-timing/<sn>?variant=<name>
+    // swaps that camera's go2rtc source in memory (no YAML write). Lasts until restart; reopen the view.
+    if (kind === "liveview-timing") {
+      if (req.method === "GET" && !sn)
+        return json(res, 200, {
+          variants: Object.keys(T9000_TIMING_VARIANTS),
+          active: Object.fromEntries(timingVariants),
+        });
+      if (req.method !== "POST" || !sn) return json(res, 405, { error: "POST /liveview-timing/<sn>?variant=<name>" });
+      const variant = url.searchParams.get("variant") ?? "";
+      const source = timingSource(sn, variant);
+      if (!source) return json(res, 404, { error: "unknown T9000 camera or timing variant" });
+      let ok = false;
+      try { ok = await patchGo2rtcSource(sn, source); } catch { ok = false; }
+      if (!ok) return json(res, 502, { error: "go2rtc did not accept the source" });
+      if (variant === "default") timingVariants.delete(sn);
+      else timingVariants.set(sn, variant);
+      ctx.eventLog?.(`liveview timing ${sn} -> ${variant}`);
+      return json(res, 200, { ok: true, variant });
+    }
 
     // A current still: a fresh live burst, falling back to the retained push thumbnail, and finally to
     // the copy /event-image persisted on disk. That last step matters on accounts whose pushes carry no

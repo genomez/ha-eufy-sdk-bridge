@@ -17,6 +17,25 @@ const isCamera = (d) => Boolean(d.stream);
 
 let warnedInvalidBitrate = false;
 
+// Live-view timing variants for positively bound T9000 transcodes, switchable at runtime for A/B tests.
+// `default` is the startup route. A switch lasts until the next restart and never rewrites go2rtc.yaml.
+// - default: wall-clock input stamps; the RTSP output's constant 20 fps adds duplicates when input is slower.
+// - steady: ffmpeg's own clock from the stream timing; no wall-clock stamps.
+// - passthrough: wall-clock stamps kept, output frames neither duplicated nor dropped (fine encoder time base).
+export const T9000_TIMING_VARIANTS = Object.freeze({
+  default: "#async",
+  steady: "",
+  passthrough: "#async#raw=s1-vpass",
+});
+const sourceParts = new Map(); // sn -> { base, input, rate } for bound T9000 routes from the last write
+
+/** The go2rtc source for a bound T9000 camera and timing variant, or null when either is unknown. */
+export function t9000TimingSource(sn, variant) {
+  const parts = sourceParts.get(sn);
+  if (!parts || !Object.hasOwn(T9000_TIMING_VARIANTS, variant)) return null;
+  return `${parts.base}${T9000_TIMING_VARIANTS[variant]}${parts.input}${parts.rate}`;
+}
+
 // The container environment variable controls the bitrate on T9000 H.264 transcodes.
 function liveviewBitrate(raw) {
   if (raw === undefined) return "2M";
@@ -63,10 +82,15 @@ export async function writeGo2rtcConfig(cfg, devices) {
     "webrtc:",
     '  listen: ":8555"',
     ...(routes.some((r) => r.startupInput)
-      ? ["ffmpeg:", '  s1-startup: "-flags low_delay -fpsprobesize 0 -i {input}"']
+      ? [
+          "ffmpeg:",
+          '  s1-startup: "-flags low_delay -fpsprobesize 0 -i {input}"',
+          '  s1-vpass: "-fps_mode passthrough -enc_time_base -1"',
+        ]
       : []),
     "streams:",
   ];
+  sourceParts.clear();
   for (const { device: d, video, startupInput } of routes) {
     // A stream id per camera serial; the source is this bridge's own HTTP feed.
     // `#async` makes ffmpeg stamp frames from the wall clock (-use_wallclock_as_timestamps 1 -async 1)
@@ -78,9 +102,9 @@ export async function writeGo2rtcConfig(cfg, devices) {
     // and suppress FPS probing only on this positively bound route; preserve automatic detection.
     const input = startupInput ? "#input=s1-startup" : "";
     const rate = video === "h264" ? bitrateOption : "";
-    lines.push(
-      `  ${d.sn}: ffmpeg:http://${cfg.selfHost}:${cfg.port}/stream/${d.sn}#video=${video}#async${input}${rate}`,
-    );
+    const base = `ffmpeg:http://${cfg.selfHost}:${cfg.port}/stream/${d.sn}#video=${video}`;
+    if (startupInput && video === "h264") sourceParts.set(d.sn, { base, input, rate });
+    lines.push(`  ${d.sn}: ${base}#async${input}${rate}`);
   }
   const yaml = lines.join("\n") + "\n";
   await mkdir(dirname(cfg.go2rtcConfig), { recursive: true }).catch(() => {});
