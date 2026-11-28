@@ -2,6 +2,130 @@ import "./fixtures/no-socket-guard.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDeviceListEvidence, deviceListEvidence } from "../src/device-list-evidence.mjs";
+import { createDeviceView } from "../src/device-view.mjs";
+import { createState } from "../src/state.mjs";
+import { createStateInventoryFixture } from "./helpers/state-inventory-fixture.mjs";
+import * as sdk from "@mega-yfue/eufy-sdk";
+
+test("device-list projections follow property revisions and model replacement while topology uses the latest roster", async () => {
+  const state = createState();
+  const rows = [
+    { sn: "base", model: "T9000" },
+    { sn: "camera", stationSn: "base", model: "T8425", raw: { device_channel: 1 } },
+  ];
+  let builds = 0;
+  const cameraModel = (model) => ({
+    sn: "camera",
+    stationSn: "base",
+    projectionRevision: 0,
+    light: true,
+    describe() {
+      return { sn: this.sn, model, modelName: "Fixture camera", codec: "camera", capabilities: ["camera"] };
+    },
+    getProperties() {
+      builds++;
+      return { light: { value: this.light } };
+    },
+    refreshPropertiesIfStale() {},
+  });
+  const base = {
+    sn: "base",
+    describe: () => ({ sn: "base", model: "T9000", codec: "station", capabilities: [] }),
+    getProperties: () => ({}),
+  };
+  let device = cameraModel("T8425");
+  const ctx = {
+    state,
+    eufy: { getDevices: async () => rows, getDevice: async (sn) => (sn === "camera" ? device : base) },
+  };
+  Object.assign(ctx, createDeviceView(ctx));
+  const listJson = async () => JSON.parse(JSON.stringify(await ctx.deviceList()));
+  const golden = [
+    {
+      sn: "base",
+      stationSn: null,
+      channel: null,
+      model: "T9000",
+      codec: "station",
+      firmwareVersion: null,
+      capabilities: [],
+      state: {},
+      decodedState: {},
+      decodedProperties: { details: [] },
+      canReboot: false,
+    },
+    {
+      sn: "camera",
+      stationSn: "base",
+      channel: 1,
+      model: "T8425",
+      modelName: "Fixture camera",
+      codec: "camera",
+      firmwareVersion: null,
+      capabilities: ["camera"],
+      state: { light: true },
+      decodedState: {},
+      decodedProperties: { details: [] },
+      stream: "/stream/camera",
+      streaming: false,
+      power: "wired",
+      canReboot: false,
+    },
+  ];
+  assert.deepEqual(await listJson(), golden);
+  assert.deepEqual(await listJson(), golden);
+  assert.equal(builds, 1);
+  device.light = false;
+  device.projectionRevision++;
+  assert.deepEqual((await listJson())[1].state, { light: false });
+  assert.equal(builds, 2);
+  rows[1].raw.device_channel = 7;
+  assert.equal((await listJson())[1].channel, 7);
+  assert.equal(builds, 2);
+  device = cameraModel("T8423");
+  rows[1].model = "T8423";
+  assert.equal((await listJson())[1].model, "T8423");
+  assert.equal(builds, 3);
+});
+
+test("RTC media and a full information response are serviced before a heavy device list finishes", async (t) => {
+  const { eufy, station, session } = createStateInventoryFixture(sdk, 48);
+  const ctx = { state: createState(), eufy };
+  Object.assign(ctx, createDeviceView(ctx));
+  await ctx.deviceList();
+  const lease = await eufy.rtc.sessionFor(station);
+  const live = new sdk.RtcLive({
+    session,
+    seg: new sdk.SegmentCounter(),
+    stationSn: station,
+    channel: 1,
+    accountId: "fixture",
+    onIdle() {},
+  });
+  const feed = live.attach();
+  t.after(() => {
+    feed.detach();
+    lease.release();
+    eufy.rtc.close();
+  });
+  let received = 0;
+  feed.onMedia(() => received++);
+  let settled = false;
+  const listing = ctx.deviceList().finally(() => {
+    settled = true;
+  });
+  const traffic = (async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(settled, false);
+    session.keyframe();
+    const result = await eufy.refreshDeviceState(station);
+    assert.equal(settled, false);
+    assert.ok(result.parametersUpdated > 0);
+    session.keyframe();
+  })();
+  await Promise.all([listing, traffic]);
+  assert.equal(received, 2);
+});
 
 test("list evidence rejects proxies before reading any trap", () => {
   let traps = 0;

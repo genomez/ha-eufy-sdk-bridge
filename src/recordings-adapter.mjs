@@ -20,8 +20,8 @@ export function recordingsAdapter(eufy, identityKey) {
       const key = identityKey();
       return key ? (eufy.getRecordingAccountNamespace?.(key) ?? null) : null;
     },
-    enrollment: (rows, skipCameras = []) => {
-      const enrollment = recordingEnrollment(rows, eufy.getInventoryConflicts?.() ?? [], skipCameras);
+    enrollment: (rows, skipCameras = [], conflicts = eufy.getInventoryConflicts?.() ?? []) => {
+      const enrollment = recordingEnrollment(rows, conflicts, skipCameras);
       const valid = enrollment;
       const policy = policies.get(eufy);
       if (policy) {

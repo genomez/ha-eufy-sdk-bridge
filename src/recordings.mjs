@@ -1,4 +1,5 @@
 import { recordingTimeZone } from "./config.mjs";
+import { isDeepStrictEqual } from "node:util";
 import { wireMs, wireTime } from "./recordings-wire.mjs";
 import path from "node:path";
 import { playbackExperiments } from "./recordings-experiments.mjs";
@@ -101,6 +102,7 @@ export function createRecordings(
     storeFailed = false,
     flight,
     epoch = 0;
+  let inventoryInputs;
   let dirty = false,
     refresh = { state: "idle", reason: "none", retryAfterMs: null };
   let lastCatalogAttempt = null;
@@ -1197,19 +1199,42 @@ export function createRecordings(
     },
     async syncInventory(records) {
       if (!enabled()) {
+        inventoryInputs = undefined;
+        inventoryGeneration++;
         preempt();
         interests.clear();
         publishCapability();
         return;
       }
       if (!loaded || storeFailed || stopped) return;
-      const sequence = ++inventoryGeneration,
-        capturedAccount = adapter.account();
+      const capturedAccount = adapter.account();
+      const sequence = ++inventoryGeneration;
       try {
+        const skipCameras = ctx.cfg.recordings?.skipCameras ?? [];
+        const conflicts = ctx.eufy.getInventoryConflicts?.() ?? [];
+        const inputs = Array.isArray(records) && {
+          account: capturedAccount,
+          skipCameras: [...skipCameras],
+          hasConflicts: conflicts.length > 0,
+          rows: records.map(({ sn, stationSn, model, name, isCamera, channel }) => [
+            sn,
+            stationSn,
+            model,
+            name,
+            isCamera,
+            channel,
+          ]),
+        };
+        if (scope && scopeValid && inputs && isDeepStrictEqual(inventoryInputs, inputs)) {
+          armBackground();
+          publishCapability();
+          return;
+        }
+        inventoryInputs = undefined;
         const binding = recordingBinding(
           store.key,
           capturedAccount,
-          adapter.enrollment(records, ctx.cfg.recordings?.skipCameras),
+          adapter.enrollment(records, skipCameras, conflicts),
         );
         const signature = (s) => JSON.stringify([s.scopeId, ...s.cameras.map((c) => c.cameraId).sort()]);
         if (!scope || signature(scope) !== signature(binding)) {
@@ -1218,6 +1243,7 @@ export function createRecordings(
           lastCountQuery = null;
           countRevision++;
           await clips.invalidate();
+          if (sequence !== inventoryGeneration || stopped || capturedAccount !== adapter.account()) return;
           preempt();
           interests.clear();
           negatives.clear();
@@ -1230,11 +1256,14 @@ export function createRecordings(
           scope.cameras = binding.cameras;
         }
         scopeValid = true;
+        inventoryInputs = inputs;
         if (!Number.isFinite(nextCatalog)) nextCatalog = mono() + pacing.backgroundCatalogInterval;
         armBackground();
       } catch {
         if (sequence !== inventoryGeneration) return;
+        inventoryInputs = undefined;
         await clips.invalidate();
+        if (sequence !== inventoryGeneration) return;
         preempt();
         scopeValid = false;
         latestCheckpoint = null;

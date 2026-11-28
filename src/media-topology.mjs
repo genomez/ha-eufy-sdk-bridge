@@ -12,6 +12,26 @@ export function createMediaTopology({ scope, generation, available, refresh, fal
 
   function publish(rows, models, capturedScope) {
     if (scope() !== capturedScope) return;
+    if (
+      snapshot?.scope === capturedScope &&
+      snapshot.models.size === models.size &&
+      [...models].every(([sn, model]) => snapshot.models.get(sn) === model) &&
+      snapshot.rows.length === rows.length &&
+      rows.every((row, i) => {
+        const previous = snapshot.rows[i];
+        return (
+          row.sn === previous.sn &&
+          row.stationSn === previous.stationSn &&
+          row.stream === previous.stream &&
+          !!row.error === !!previous.error &&
+          Array.isArray(row.capabilities) === Array.isArray(previous.capabilities) &&
+          row.inventoryStationSn === previous.inventoryStationSn &&
+          row.inventoryModel === previous.inventoryModel &&
+          row.channel === previous.channel
+        );
+      })
+    )
+      return;
     snapshot = { scope: capturedScope, rows: rows.map((row) => ({ ...row })), models: new Map(models) };
   }
 
