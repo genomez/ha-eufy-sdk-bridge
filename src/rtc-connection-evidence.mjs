@@ -366,29 +366,35 @@ const liveReorderFields = {
   resyncs: count,
   framesSkippedToResync: count,
   lateFramesDropped: count,
+  outOfWindowFramesDropped: count,
   holdDisabled: count,
-  holdDisabledReason: oneOf(0, 1, 2, 3),
+  holdDisabledReason: oneOf(0, 1, 2, 3, 4),
 };
+const optionalLiveReorderFields = ["outOfWindowFramesDropped"];
 
 function liveTimingEvidence(raw) {
   const result = fields(raw, { limit: oneOf(16), recent: any, totals: any }, ["totals"]);
   const hasReorder = Object.hasOwn(result, "totals");
-  if (hasReorder) result.totals = fields(result.totals, liveReorderFields);
+  if (hasReorder) result.totals = fields(result.totals, liveReorderFields, optionalLiveReorderFields);
   result.recent = rows(result.recent, result.limit, (row) => {
-    const sample = fields(row, {
-      channel: bounded(0, 255),
-      startedAtMs: bounded(0, 8_640_000_000_000_000),
-      startSentMs: time,
-      startResponseMs: time,
-      firstPortalMediaMs: time,
-      firstParsedVideoMs: time,
-      firstUsableKeyframeMs: time,
-      lastValidVideoMs: time,
-      lastValidVideoAgeMs: time,
-      endedMs: time,
-      framingRejects: any,
-      ...(hasReorder ? liveReorderFields : {}),
-    });
+    const sample = fields(
+      row,
+      {
+        channel: bounded(0, 255),
+        startedAtMs: bounded(0, 8_640_000_000_000_000),
+        startSentMs: time,
+        startResponseMs: time,
+        firstPortalMediaMs: time,
+        firstParsedVideoMs: time,
+        firstUsableKeyframeMs: time,
+        lastValidVideoMs: time,
+        lastValidVideoAgeMs: time,
+        endedMs: time,
+        framingRejects: any,
+        ...(hasReorder ? liveReorderFields : {}),
+      },
+      hasReorder ? optionalLiveReorderFields : [],
+    );
     if (sample.startedAtMs === null) throw new Error("invalid live start time");
     sample.framingRejects = fields(sample.framingRejects, {
       portal_header: count,

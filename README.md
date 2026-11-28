@@ -380,13 +380,20 @@ video and source end use monotonic millisecond offsets from that start.
 Unobserved milestones are `null`. `lastValidVideoAgeMs` is measured at the
 diagnostics read, and `framingRejects` counts rejected packets by fixed reason.
 
-Live reorder counters track held frames delivered in order, hold windows,
-queue and latency high-water marks, timeouts, resyncs, pictures skipped while
-resyncing, and late or duplicate pictures dropped. The same counters appear in
-`liveTiming.totals`, including sessions that have aged out of the recent list.
-`holdDisabledReason` is `0` when no fallback has occurred, `1` for a header
-parse failure, `2` for an unsupported picture profile, or `3` for repeated
-unrecovered gaps. The totals show the most recent fallback reason.
+In-order live pictures pass through immediately. The reorder hold is bounded by
+eight future pictures, 8 MiB and 500 ms. A picture beyond the forward POC window
+increments `outOfWindowFramesDropped`. Late or duplicate pictures increment
+`lateFramesDropped`. Pictures dropped while waiting for the next IDR count
+toward `framesSkippedToResync`.
+
+An unresolved hold before contiguous POC 1 and 2 have qualified the cadence
+falls back to arrival order. On a qualified stream a failed hold rearms the IDR
+gate. A clean GOP or a fully recovered hold clears the failed-hold count.
+`holdDisabledReason` is `0` before any fallback, `1` for an invalid header,
+`2` for an unsupported profile, `3` for repeated unresolved holds, or `4` for
+an unresolved hold before cadence qualification. The counters in
+`liveTiming.totals` include sessions outside the recent list and show the most
+recent fallback reason.
 
 `/diagnostics.mediaFailures` counts `keyframe_timeout` and
 `keyframe_source_ended` separately for snapshot, stream acquisition and stream

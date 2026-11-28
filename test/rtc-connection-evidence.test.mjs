@@ -104,9 +104,16 @@ test("projects detached live timing with a strict row schema and a bounded histo
   assert.deepEqual(projected, liveTiming);
   projected.totals.holdEvents = 8;
   assert.equal(liveTiming.totals.holdEvents, 4);
+  const current = {
+    ...liveTiming,
+    totals: { ...liveTiming.totals, outOfWindowFramesDropped: 2, holdDisabledReason: 4 },
+    recent: [{ ...liveTiming.recent[0], outOfWindowFramesDropped: 1 }],
+  };
+  assert.deepEqual(rtcConnectionEvidence({ ...raw, liveTiming: current }).liveTiming, current);
   for (const badTiming of [
     { ...liveTiming, totals: { ...reorder, private: "unexpected" } },
-    { ...liveTiming, totals: { ...reorder, holdDisabledReason: 4 } },
+    { ...liveTiming, totals: { ...reorder, holdDisabledReason: 5 } },
+    { ...liveTiming, totals: { ...reorder, outOfWindowFramesDropped: -1 } },
     { ...liveTiming, recent: [{ ...row, ...reorder, framesReordered: -1 }] },
     { ...liveTiming, recent: [row] },
   ])
