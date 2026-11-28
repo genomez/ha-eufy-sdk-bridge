@@ -136,8 +136,8 @@
       "sha256": "0c842aaba48bfeba1e10953e9b278448fec53f8be8a8c139ff42a07973564f4f"
     },
     "go2rtc-config.mjs": {
-      "bytes": 5913,
-      "sha256": "c71b6a3e724be7cf428f705a2a49f2a95359c1b8831376adcecc33511a9ee9ab"
+      "bytes": 6267,
+      "sha256": "32f7dd0625bcdb9e1e408f125b481c54017f2bbd946117cef1cc8040446d784f"
     },
     "package-lock.json": {
       "bytes": 26652,
@@ -588,8 +588,8 @@
       "sha256": "50a91185734b33b28c8e0b2b1fa89ee2c09b0d918d73299e323c3cbaa1902269"
     },
     "test/go2rtc-config.test.mjs": {
-      "bytes": 12425,
-      "sha256": "3b902be73fcfdbf4605668c739218f77a30465f50d1646bb8ec4fecfb7d73b52"
+      "bytes": 12831,
+      "sha256": "a15589031d985b3ac9a01de3ef6522871e075f27c639068fdfc99f6324c400a1"
     },
     "test/guard-confirmation.test.mjs": {
       "bytes": 12160,
@@ -660,8 +660,8 @@
       "sha256": "6dd1281ea750d706bfdf25804d598c898aae688e1804c77e844d4c09e6949cd1"
     },
     "test/liveview-timing-route.test.mjs": {
-      "bytes": 6966,
-      "sha256": "0edc2663a2e42f0d91535add296507ca5e04c6f9c24d127b6aaeefd654ea8e71"
+      "bytes": 7813,
+      "sha256": "6a87072ca0094f4b1a062b04a84800195eda6f240417790e9fc34f599b49f17c"
     },
     "test/media-topology.test.mjs": {
       "bytes": 24071,
