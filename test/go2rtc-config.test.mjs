@@ -53,7 +53,7 @@ const header =
 const template =
   'ffmpeg:\n  s1-startup: "-flags low_delay -fpsprobesize 0 -i {input}"\n  s1-vpass: "-fps_mode passthrough -enc_time_base -1"\n';
 const route = (sn, video, named = false, bitrate = video === "h264" ? "2M" : "") =>
-  `  ${sn}: ffmpeg:http://127.0.0.1:3000/stream/${sn}#video=${video}#async${named ? "#input=s1-startup" : ""}${bitrate ? `#bitrate=${bitrate}` : ""}\n`;
+  `  ${sn}: ffmpeg:http://127.0.0.1:3000/stream/${sn}#video=${video}#async${named && video === "h264" ? "#raw=s1-vpass" : ""}${named ? "#input=s1-startup" : ""}${bitrate ? `#bitrate=${bitrate}` : ""}\n`;
 const camera = (extra = {}) => ({
   sn: "SYNTH_CAMERA",
   stationSn: "SYNTH_RTC",
@@ -235,10 +235,13 @@ test("timing variants rebuild the bound T9000 source and leave other routes alon
   const { yaml } = await generate([parent(), camera(), other]);
   const startup = yaml.match(/^  SYNTH_CAMERA: (.+)$/m)[1];
   const base = "ffmpeg:http://127.0.0.1:3000/stream/SYNTH_CAMERA#video=h264";
-  assert.deepEqual(Object.keys(T9000_TIMING_VARIANTS), ["default", "steady", "passthrough"]);
+  assert.deepEqual(Object.keys(T9000_TIMING_VARIANTS), ["default", "padded", "steady"]);
+  assert.equal(startup, `${base}#async#raw=s1-vpass#input=s1-startup#bitrate=2M`, "bound T9000 routes start on passthrough");
   assert.equal(t9000TimingSource("SYNTH_CAMERA", "default"), startup);
+  assert.equal(t9000TimingSource("SYNTH_CAMERA", "padded"), `${base}#async#input=s1-startup#bitrate=2M`);
   assert.equal(t9000TimingSource("SYNTH_CAMERA", "steady"), `${base}#input=s1-startup#bitrate=2M`);
-  assert.equal(t9000TimingSource("SYNTH_CAMERA", "passthrough"), `${base}#async#raw=s1-vpass#input=s1-startup#bitrate=2M`);
+  assert.equal(t9000TimingSource("SYNTH_CAMERA", "passthrough"), null, "passthrough is the default now, not a separate name");
+  assert.equal(yaml.match(/^  SYNTH_OTHER: (.+)$/m)[1], "ffmpeg:http://127.0.0.1:3000/stream/SYNTH_OTHER#video=copy#async");
   for (const variant of Object.keys(T9000_TIMING_VARIANTS))
     assert.ok(!/\s/.test(t9000TimingSource("SYNTH_CAMERA", variant)), "go2rtc rejects sources with whitespace");
   assert.equal(t9000TimingSource("SYNTH_OTHER", "default"), null);

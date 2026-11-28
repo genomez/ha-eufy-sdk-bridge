@@ -20,7 +20,7 @@ function setup({ accept = true, ready = true, delays = [] } = {}) {
     streamConsumerLogMs: 0,
     authStatus: () => ({ state: "ok" }),
     t9000TimingSource: (sn, variant) =>
-      sn === "SYNTH_CAMERA" && ["default", "steady", "passthrough"].includes(variant) ? `src-${variant}` : null,
+      sn === "SYNTH_CAMERA" && ["default", "padded", "steady"].includes(variant) ? `src-${variant}` : null,
     patchGo2rtcSource: async (sn, src) => {
       patches.push([sn, src]);
       const delay = delays.shift();
@@ -49,7 +49,7 @@ async function call(handler, method, url, remoteAddress = "127.0.0.1") {
 test("switching a bound camera patches go2rtc and is listed until switched back", async () => {
   const { handler, patches } = setup();
   assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body, {
-    variants: ["default", "steady", "passthrough"],
+    variants: ["default", "padded", "steady"],
     configured: {},
   });
   assert.deepEqual(await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady"), {
@@ -76,7 +76,7 @@ test("unknown cameras, unknown variants and wrong methods never reach go2rtc", a
 test("a refused patch keeps the previous state and a failed one reports unknown", async () => {
   for (const accept of [false, "throw"]) {
     const { handler } = setup({ accept });
-    assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=passthrough")).code, 502);
+    assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=padded")).code, 502);
     assert.deepEqual(
       (await call(handler, "GET", "/liveview-timing")).body.configured,
       accept === "throw" ? { SYNTH_CAMERA: "unknown" } : {},
@@ -104,24 +104,24 @@ test("extra path segments and repeated variants are refused", async () => {
   const { handler, patches } = setup();
   assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA/extra?variant=steady")).code, 405);
   assert.equal((await call(handler, "GET", "/liveview-timing/")).code, 405);
-  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady&variant=passthrough")).code, 404);
+  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady&variant=padded")).code, 404);
   assert.deepEqual(patches, []);
 });
 
 test("overlapping switches for one camera apply in request order", async () => {
   const { handler, patches } = setup({ delays: [30, 0] });
   const first = call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady");
-  const second = call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=passthrough");
+  const second = call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=padded");
   assert.equal((await second).code, 200);
   assert.equal((await first).code, 200);
-  assert.deepEqual(patches.map(([, src]) => src), ["src-steady", "src-passthrough"]);
-  assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, { SYNTH_CAMERA: "passthrough" });
+  assert.deepEqual(patches.map(([, src]) => src), ["src-steady", "src-padded"]);
+  assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, { SYNTH_CAMERA: "padded" });
 });
 
 test("a failed switch after a successful one keeps the earlier variant", async () => {
   const { handler, patches } = setup({ accept: [true, false, "throw"] });
   assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady")).code, 200);
-  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=passthrough")).code, 502);
+  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=padded")).code, 502);
   assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=default")).code, 502);
   assert.equal(patches.length, 3);
   // A refusal keeps the earlier variant; an exception (timeout, lost reply) is reported as unknown.
@@ -131,7 +131,7 @@ test("a failed switch after a successful one keeps the earlier variant", async (
 test("a refusal after a successful switch keeps the earlier variant", async () => {
   const { handler } = setup({ accept: [true, false] });
   await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady");
-  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=passthrough")).code, 502);
+  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=padded")).code, 502);
   assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, { SYNTH_CAMERA: "steady" });
 });
 
@@ -139,8 +139,8 @@ test("a later successful switch clears an unknown variant", async () => {
   const { handler } = setup({ accept: ["throw", true, "throw", true] });
   assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady")).code, 502);
   assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, { SYNTH_CAMERA: "unknown" });
-  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=passthrough")).code, 200);
-  assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, { SYNTH_CAMERA: "passthrough" });
+  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=padded")).code, 200);
+  assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, { SYNTH_CAMERA: "padded" });
   assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady")).code, 502);
   assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=default")).code, 200);
   assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, {});

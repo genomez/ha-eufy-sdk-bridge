@@ -19,13 +19,15 @@ let warnedInvalidBitrate = false;
 
 // Live-view timing variants for positively bound T9000 transcodes, switchable at runtime for A/B tests.
 // `default` is the startup route. A switch lasts until the next restart and never rewrites go2rtc.yaml.
-// - default: wall-clock input stamps; the RTSP output's constant 20 fps adds duplicates when input is slower.
-// - steady: ffmpeg's own clock from the stream timing; no wall-clock stamps.
-// - passthrough: wall-clock stamps kept, output frames neither duplicated nor dropped (fine encoder time base).
+// - default: wall-clock input stamps kept, output frames neither duplicated nor dropped (fine encoder
+//   time base). The cameras deliver ~15 fps with uneven gaps, so frames go out with their real timing.
+// - padded: wall-clock input stamps; the RTSP output's constant 20 fps adds duplicates when input is
+//   slower, which plays as judder. This was the startup route before passthrough.
+// - steady: ffmpeg's own clock from the stream timing; no wall-clock stamps. Breaks HA WebRTC playback.
 export const T9000_TIMING_VARIANTS = Object.freeze({
-  default: "#async",
+  default: "#async#raw=s1-vpass",
+  padded: "#async",
   steady: "",
-  passthrough: "#async#raw=s1-vpass",
 });
 let sourceParts = new Map(); // sn -> { base, input, rate } for bound T9000 routes from the last successful write
 
@@ -103,8 +105,10 @@ export async function writeGo2rtcConfig(cfg, devices) {
     const input = startupInput ? "#input=s1-startup" : "";
     const rate = video === "h264" ? bitrateOption : "";
     const base = `ffmpeg:http://${cfg.selfHost}:${cfg.port}/stream/${d.sn}#video=${video}`;
-    if (startupInput && video === "h264") parts.set(d.sn, { base, input, rate });
-    lines.push(`  ${d.sn}: ${base}#async${input}${rate}`);
+    // Positively bound T9000 transcodes pass frames through 1:1 (see T9000_TIMING_VARIANTS).
+    const bound = startupInput && video === "h264";
+    if (bound) parts.set(d.sn, { base, input, rate });
+    lines.push(`  ${d.sn}: ${base}${bound ? T9000_TIMING_VARIANTS.default : "#async"}${input}${rate}`);
   }
   const yaml = lines.join("\n") + "\n";
   await mkdir(dirname(cfg.go2rtcConfig), { recursive: true }).catch(() => {});
