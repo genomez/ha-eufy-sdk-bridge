@@ -63,9 +63,16 @@ const parent = (extra = {}) => ({ sn: "SYNTH_RTC", model: "T9000", ...extra });
 
 for (const [label, configured, expected] of [
   ["uses the override", "1500k", "1500k"],
-  ["disables the cap for zero", "0", ""],
-  ["disables the cap for a blank value", "", ""],
-  ["uses the default for an invalid value", "2M#width=100", "2M"],
+  ["accepts uppercase K", "1500K", "1500k"],
+  ["accepts the lower limit", "100k", "100k"],
+  ["accepts the upper limit", "50M", "50M"],
+  ["accepts a bare bitrate", "100000", "100000"],
+  ["accepts a fractional rate", " 0.1M ", "0.1M"],
+  ...["0", "0.0", "00", "0k", "0K", "0M", "", "  "].map((value) => [
+    `disables the cap for ${JSON.stringify(value)}`,
+    value,
+    "",
+  ]),
 ]) {
   test(`T9000 bitrate ${label} and leaves copy routes unchanged`, async () => {
     const other = camera({ sn: "SYNTH_OTHER", stationSn: "SYNTH_OTHER_BASE" });
@@ -76,6 +83,18 @@ for (const [label, configured, expected] of [
     );
   });
 }
+
+test("invalid or out-of-range container bitrates warn once and use the default", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  for (const value of ["2M#width=100", "99.999k", "50.001M", "1e6", "-1M", "1m", "Infinity"]) {
+    const { yaml } = await generate([parent(), camera()], value);
+    assert.equal(yaml, header + template + "streams:\n" + route("SYNTH_CAMERA", "h264", true));
+  }
+  assert.equal(warn.mock.callCount(), 1);
+  assert.deepEqual(warn.mock.calls[0].arguments, [
+    "[bridge] Invalid EUFY_T9000_LIVEVIEW_BITRATE container environment value. Using 2M.",
+  ]);
+});
 
 for (const model of ["T9000", "t9000", "T9000 S1 Pro"]) {
   test(`startup input requires a unique positive parent: ${model}`, async () => {

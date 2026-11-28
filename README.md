@@ -366,6 +366,12 @@ continues to override startup settings.
 
 ### Live media and light confirmation diagnostics
 
+`EUFY_T9000_LIVEVIEW_BITRATE` is a container environment variable for the
+T9000 H.264 transcode, with a default of `2M`. Rates from `100k` through
+`50M` accept optional `k`, `K`, or `M` suffixes. Blank and zero values
+disable the cap. An invalid or out-of-range value logs one warning per
+process and falls back to `2M`.
+
 `/diagnostics.rtcConnections.liveTiming.recent` holds up to 16 T9000 RTC live
 sessions. Each row gives the camera channel and UTC Unix milliseconds for
 `startedAtMs`. The start send, matching response, first portal media packet,
@@ -373,6 +379,14 @@ first parsed video unit, first keyframe accepted by the live source, last valid
 video and source end use monotonic millisecond offsets from that start.
 Unobserved milestones are `null`. `lastValidVideoAgeMs` is measured at the
 diagnostics read, and `framingRejects` counts rejected packets by fixed reason.
+
+Live reorder counters track held frames delivered in order, hold windows,
+queue and latency high-water marks, timeouts, resyncs, pictures skipped while
+resyncing, and late or duplicate pictures dropped. The same counters appear in
+`liveTiming.totals`, including sessions that have aged out of the recent list.
+`holdDisabledReason` is `0` when no fallback has occurred, `1` for a header
+parse failure, `2` for an unsupported picture profile, or `3` for repeated
+unrecovered gaps. The totals show the most recent fallback reason.
 
 `/diagnostics.mediaFailures` counts `keyframe_timeout` and
 `keyframe_source_ended` separately for snapshot, stream acquisition and stream

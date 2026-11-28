@@ -357,8 +357,23 @@ function failedConnectionHistory(raw) {
   return result;
 }
 
+const liveReorderFields = {
+  framesReordered: count,
+  holdEvents: count,
+  maxHeldFrames: count,
+  maxHoldMs: count,
+  holdTimeouts: count,
+  resyncs: count,
+  framesSkippedToResync: count,
+  lateFramesDropped: count,
+  holdDisabled: count,
+  holdDisabledReason: oneOf(0, 1, 2, 3),
+};
+
 function liveTimingEvidence(raw) {
-  const result = fields(raw, { limit: oneOf(16), recent: any });
+  const result = fields(raw, { limit: oneOf(16), recent: any, totals: any }, ["totals"]);
+  const hasReorder = Object.hasOwn(result, "totals");
+  if (hasReorder) result.totals = fields(result.totals, liveReorderFields);
   result.recent = rows(result.recent, result.limit, (row) => {
     const sample = fields(row, {
       channel: bounded(0, 255),
@@ -372,6 +387,7 @@ function liveTimingEvidence(raw) {
       lastValidVideoAgeMs: time,
       endedMs: time,
       framingRejects: any,
+      ...(hasReorder ? liveReorderFields : {}),
     });
     if (sample.startedAtMs === null) throw new Error("invalid live start time");
     sample.framingRejects = fields(sample.framingRejects, {

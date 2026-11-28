@@ -82,6 +82,35 @@ test("projects detached live timing with a strict row schema and a bounded histo
     assert.equal(sanitized.liveTiming, null);
     assert.deepEqual(sanitized.active, result.active);
   }
+
+  const reorder = {
+    framesReordered: 6,
+    holdEvents: 4,
+    maxHeldFrames: 4,
+    maxHoldMs: 250,
+    holdTimeouts: 1,
+    resyncs: 1,
+    framesSkippedToResync: 9,
+    lateFramesDropped: 1,
+    holdDisabled: 0,
+    holdDisabledReason: 0,
+  };
+  const liveTiming = {
+    ...raw.liveTiming,
+    totals: { ...reorder, framesReordered: 7, holdDisabled: 1, holdDisabledReason: 2 },
+    recent: [{ ...row, ...reorder }],
+  };
+  const projected = rtcConnectionEvidence({ ...raw, liveTiming }).liveTiming;
+  assert.deepEqual(projected, liveTiming);
+  projected.totals.holdEvents = 8;
+  assert.equal(liveTiming.totals.holdEvents, 4);
+  for (const badTiming of [
+    { ...liveTiming, totals: { ...reorder, private: "unexpected" } },
+    { ...liveTiming, totals: { ...reorder, holdDisabledReason: 4 } },
+    { ...liveTiming, recent: [{ ...row, ...reorder, framesReordered: -1 }] },
+    { ...liveTiming, recent: [row] },
+  ])
+    assert.equal(rtcConnectionEvidence({ ...raw, liveTiming: badTiming }).liveTiming, null);
 });
 
 function failureHistory() {

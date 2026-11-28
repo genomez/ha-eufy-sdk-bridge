@@ -15,12 +15,33 @@ import { dirname } from "node:path";
 // would miss a camera the SDK downgrades to "other" for sitting behind a HomeBase (not direct P2P).
 const isCamera = (d) => Boolean(d.stream);
 
+let warnedInvalidBitrate = false;
+
+// The container environment variable controls the bitrate on T9000 H.264 transcodes.
+function liveviewBitrate(raw) {
+  if (raw === undefined) return "2M";
+  const value = raw.trim();
+  if (value === "") return "";
+  const match = /^(\d+(?:\.\d+)?)([kKM]?)$/.exec(value);
+  if (match) {
+    const [, number, unit] = match;
+    const suffix = unit === "K" ? "k" : unit;
+    const rate = Number(number) * (suffix === "M" ? 1_000_000 : suffix === "k" ? 1_000 : 1);
+    if (rate === 0 && !/[1-9]/.test(number)) return "";
+    if (rate >= 100_000 && rate <= 50_000_000) return number + suffix;
+  }
+  if (!warnedInvalidBitrate) {
+    warnedInvalidBitrate = true;
+    console.warn("[bridge] Invalid EUFY_T9000_LIVEVIEW_BITRATE container environment value. Using 2M.");
+  }
+  return "2M";
+}
+
 export async function writeGo2rtcConfig(cfg, devices) {
   const cams = devices.filter(isCamera);
-  const configuredBitrate = process.env.EUFY_T9000_LIVEVIEW_BITRATE?.trim() ?? "2M";
-  const bitrate = /^\d+(?:\.\d+)?[kM]?$/.test(configuredBitrate) || configuredBitrate === "" ? configuredBitrate : "2M";
+  const bitrate = liveviewBitrate(process.env.EUFY_T9000_LIVEVIEW_BITRATE);
   // go2rtc 1.9.9 adds -b:v, -maxrate and -bufsize without replacing the H.264 preset.
-  const bitrateOption = bitrate && bitrate !== "0" ? `#bitrate=${bitrate}` : "";
+  const bitrateOption = bitrate ? `#bitrate=${bitrate}` : "";
   const isSerial = (sn) => typeof sn === "string" && sn.length > 0 && sn.trim() === sn;
   const isT9000Camera = (d) => {
     if (!isSerial(d.sn) || !isSerial(d.stationSn) || d.sn === d.stationSn) return false;
