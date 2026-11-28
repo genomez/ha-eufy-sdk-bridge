@@ -292,8 +292,14 @@ export function createHttpHandler(ctx) {
       if (!source) return json(res, 404, { error: "unknown T9000 camera or timing variant" });
       const run = (timingQueue.get(sn) ?? Promise.resolve()).then(async () => {
         let ok = false;
-        try { ok = await patchGo2rtcSource(sn, source); } catch { ok = false; }
-        if (!ok) return false;
+        try {
+          ok = await patchGo2rtcSource(sn, source);
+        } catch {
+          // A timeout or lost reply may still have applied upstream: say so rather than keep the old name.
+          timingVariants.set(sn, "unknown");
+          return false;
+        }
+        if (!ok) return false; // go2rtc answered and refused: the previous source stands
         if (variant === "default") timingVariants.delete(sn);
         else timingVariants.set(sn, variant);
         return true;

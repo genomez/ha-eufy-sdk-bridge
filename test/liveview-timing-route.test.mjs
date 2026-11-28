@@ -73,11 +73,14 @@ test("unknown cameras, unknown variants and wrong methods never reach go2rtc", a
   assert.deepEqual(patches, []);
 });
 
-test("a refused or failed go2rtc patch keeps the previous state", async () => {
+test("a refused patch keeps the previous state and a failed one reports unknown", async () => {
   for (const accept of [false, "throw"]) {
     const { handler } = setup({ accept });
     assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=passthrough")).code, 502);
-    assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, {});
+    assert.deepEqual(
+      (await call(handler, "GET", "/liveview-timing")).body.configured,
+      accept === "throw" ? { SYNTH_CAMERA: "unknown" } : {},
+    );
   }
 });
 
@@ -121,5 +124,13 @@ test("a failed switch after a successful one keeps the earlier variant", async (
   assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=passthrough")).code, 502);
   assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=default")).code, 502);
   assert.equal(patches.length, 3);
+  // A refusal keeps the earlier variant; an exception (timeout, lost reply) is reported as unknown.
+  assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, { SYNTH_CAMERA: "unknown" });
+});
+
+test("a refusal after a successful switch keeps the earlier variant", async () => {
+  const { handler } = setup({ accept: [true, false] });
+  await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=steady");
+  assert.equal((await call(handler, "POST", "/liveview-timing/SYNTH_CAMERA?variant=passthrough")).code, 502);
   assert.deepEqual((await call(handler, "GET", "/liveview-timing")).body.configured, { SYNTH_CAMERA: "steady" });
 });
