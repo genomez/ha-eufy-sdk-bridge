@@ -262,3 +262,20 @@ test("the passthrough template is emitted only beside the startup template", asy
   const { yaml: plain } = await generate();
   assert.ok(!plain.includes("s1-vpass"));
 });
+
+test("a failed config write keeps the previous timing eligibility", async () => {
+  await generate([parent(), camera()]);
+  const before = t9000TimingSource("SYNTH_CAMERA", "steady");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "go2rtc-"));
+  try {
+    // A directory where the file should be makes writeFile fail.
+    const target = path.join(dir, "go2rtc.yaml");
+    fs.mkdirSync(target);
+    await assert.rejects(
+      writeGo2rtcConfig({ go2rtcConfig: target, selfHost: "127.0.0.1", port: 3000 }, [camera({ sn: "SYNTH_OTHER", stationSn: "SYNTH_OTHER_BASE" })]),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(t9000TimingSource("SYNTH_CAMERA", "steady"), before);
+});

@@ -50,10 +50,14 @@ export function createHttpHandler(ctx) {
   const timingSource = ctx.t9000TimingSource ?? t9000TimingSource;
   const patchGo2rtcSource = ctx.patchGo2rtcSource ?? (async (sn, src) => {
     const query = `name=${encodeURIComponent(sn)}&src=${encodeURIComponent(src)}`;
-    const r = await fetch(`http://127.0.0.1:${GO2RTC_API_PORT}/api/streams?${query}`, { method: "PATCH" });
+    const r = await fetch(`http://127.0.0.1:${GO2RTC_API_PORT}/api/streams?${query}`, {
+      method: "PATCH",
+      signal: AbortSignal.timeout(5000),
+    });
     return r.ok;
   });
-  const timingVariants = new Map(); // sn -> variant switched since startup; absent means "default"
+  const timingVariants = new Map(); // sn -> configured variant since startup; absent means "default"
+  const timingQueue = new Map(); // sn -> tail of that camera's serialized switches
 
   // Ask go2rtc who is CONSUMING a stream (its remote address / user-agent / protocol) and log each — so
   // a stream that keeps opening "by itself" can be traced to the real viewer (an HA card, a recording,
@@ -266,24 +270,39 @@ export function createHttpHandler(ctx) {
         auth: ctx.authStatus(),
       });
 
-    // Live-view timing A/B aid: GET lists the variants in use; POST /liveview-timing/<sn>?variant=<name>
-    // swaps that camera's go2rtc source in memory (no YAML write). Lasts until restart; reopen the view.
+    // Live-view timing A/B aid, loopback only: GET /liveview-timing lists the configured variants;
+    // POST /liveview-timing/<sn>?variant=<name> swaps that camera's go2rtc source in memory (no YAML
+    // write) until restart. A running producer keeps the old timing: close every viewer of the camera,
+    // wait for go2rtc to drop the producer, then reopen the view.
     if (kind === "liveview-timing") {
-      if (req.method === "GET" && !sn)
+      const remote = req.socket?.remoteAddress ?? "";
+      if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote))
+        return json(res, 403, { error: "liveview timing is loopback only" });
+      const segments = url.pathname.split("/").length;
+      if (req.method === "GET" && !sn && segments === 2)
         return json(res, 200, {
           variants: Object.keys(T9000_TIMING_VARIANTS),
-          active: Object.fromEntries(timingVariants),
+          configured: Object.fromEntries(timingVariants),
         });
-      if (req.method !== "POST" || !sn) return json(res, 405, { error: "POST /liveview-timing/<sn>?variant=<name>" });
-      const variant = url.searchParams.get("variant") ?? "";
+      if (req.method !== "POST" || !sn || segments !== 3)
+        return json(res, 405, { error: "POST /liveview-timing/<sn>?variant=<name>" });
+      const variants = url.searchParams.getAll("variant");
+      const variant = variants.length === 1 ? variants[0] : "";
       const source = timingSource(sn, variant);
       if (!source) return json(res, 404, { error: "unknown T9000 camera or timing variant" });
-      let ok = false;
-      try { ok = await patchGo2rtcSource(sn, source); } catch { ok = false; }
+      const run = (timingQueue.get(sn) ?? Promise.resolve()).then(async () => {
+        let ok = false;
+        try { ok = await patchGo2rtcSource(sn, source); } catch { ok = false; }
+        if (!ok) return false;
+        if (variant === "default") timingVariants.delete(sn);
+        else timingVariants.set(sn, variant);
+        return true;
+      });
+      timingQueue.set(sn, run);
+      const ok = await run;
+      if (timingQueue.get(sn) === run) timingQueue.delete(sn);
       if (!ok) return json(res, 502, { error: "go2rtc did not accept the source" });
-      if (variant === "default") timingVariants.delete(sn);
-      else timingVariants.set(sn, variant);
-      ctx.eventLog?.(`liveview timing ${sn} -> ${variant}`);
+      console.log(`[bridge] liveview timing switched to ${variant}; reopen the live view after go2rtc idles`);
       return json(res, 200, { ok: true, variant });
     }
 

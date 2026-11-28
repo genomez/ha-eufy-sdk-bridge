@@ -27,7 +27,7 @@ export const T9000_TIMING_VARIANTS = Object.freeze({
   steady: "",
   passthrough: "#async#raw=s1-vpass",
 });
-const sourceParts = new Map(); // sn -> { base, input, rate } for bound T9000 routes from the last write
+let sourceParts = new Map(); // sn -> { base, input, rate } for bound T9000 routes from the last successful write
 
 /** The go2rtc source for a bound T9000 camera and timing variant, or null when either is unknown. */
 export function t9000TimingSource(sn, variant) {
@@ -90,7 +90,7 @@ export async function writeGo2rtcConfig(cfg, devices) {
       : []),
     "streams:",
   ];
-  sourceParts.clear();
+  const parts = new Map();
   for (const { device: d, video, startupInput } of routes) {
     // A stream id per camera serial; the source is this bridge's own HTTP feed.
     // `#async` makes ffmpeg stamp frames from the wall clock (-use_wallclock_as_timestamps 1 -async 1)
@@ -103,11 +103,12 @@ export async function writeGo2rtcConfig(cfg, devices) {
     const input = startupInput ? "#input=s1-startup" : "";
     const rate = video === "h264" ? bitrateOption : "";
     const base = `ffmpeg:http://${cfg.selfHost}:${cfg.port}/stream/${d.sn}#video=${video}`;
-    if (startupInput && video === "h264") sourceParts.set(d.sn, { base, input, rate });
+    if (startupInput && video === "h264") parts.set(d.sn, { base, input, rate });
     lines.push(`  ${d.sn}: ${base}#async${input}${rate}`);
   }
   const yaml = lines.join("\n") + "\n";
   await mkdir(dirname(cfg.go2rtcConfig), { recursive: true }).catch(() => {});
   await writeFile(cfg.go2rtcConfig, yaml, "utf8");
+  sourceParts = parts;
   return cams.map((d) => d.sn);
 }
