@@ -1,5 +1,5 @@
 import "./fixtures/no-socket-guard.mjs";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -96,6 +96,7 @@ async function list() {
 try {
   await list();
   const golden = await list();
+  const output = createHash("sha256");
   for (let run = 0; run < 12; run++) {
     stages = {};
     reportValue(run % 2);
@@ -103,14 +104,36 @@ try {
     assert.ok(result.parametersUpdated > 0);
     collect("RTC");
     stages = {};
-    await list();
+    output.update(await list());
     collect("changed list");
     stages = {};
-    await list();
+    output.update(await list());
     collect("unchanged list");
   }
-  console.log(JSON.stringify({ roster: fixtures.length, parameters: parameterCount, golden }));
   const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  const delayed = [];
+  for (const delayMs of [200, 1_000]) {
+    eufy.api.getDeviceParamList = async () => {
+      await setTimeout(delayMs);
+      return { params: [] };
+    };
+    const times = [];
+    for (let run = 0; run < 3; run++) {
+      stages = {};
+      output.update(await list());
+      times.push(...stages["list wall"]);
+    }
+    delayed.push({ lookupMs: delayMs, medianListMs: Number(median(times).toFixed(2)) });
+  }
+  console.log(
+    JSON.stringify({
+      roster: fixtures.length,
+      parameters: parameterCount,
+      golden,
+      listOutput: output.digest("hex"),
+      delayed,
+    }),
+  );
   console.table(
     Object.fromEntries(
       Object.entries(samples).map(([key, records]) => [

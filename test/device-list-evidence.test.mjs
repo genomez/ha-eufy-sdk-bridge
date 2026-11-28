@@ -1,11 +1,19 @@
 import "./fixtures/no-socket-guard.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import { createDeviceListEvidence, deviceListEvidence } from "../src/device-list-evidence.mjs";
 import { createDeviceView } from "../src/device-view.mjs";
 import { createState } from "../src/state.mjs";
 import { createStateInventoryFixture } from "./helpers/state-inventory-fixture.mjs";
 import * as sdk from "@mega-yfue/eufy-sdk";
+
+function freezeTree(value) {
+  if (value && typeof value === "object") {
+    Object.values(value).forEach(freezeTree);
+    Object.freeze(value);
+  }
+}
 
 test("device-list projections follow property revisions and model replacement while topology uses the latest roster", async () => {
   const state = createState();
@@ -88,6 +96,137 @@ test("device-list projections follow property revisions and model replacement wh
   assert.equal(builds, 3);
 });
 
+test("one slow cloud lookup per device stays concurrent and preserves cached list output", async (t) => {
+  const { eufy, fixtures } = createStateInventoryFixture(sdk);
+  t.after(() => eufy.rtc.close());
+  t.mock.method(Date, "now", () => 100_000);
+  const ctx = { state: createState(), eufy };
+  Object.assign(ctx, createDeviceView(ctx));
+
+  const baseline = await ctx.deviceList();
+  assert.equal(baseline.length, 21);
+  assert.ok(baseline.every((row) => !row.error));
+  for (const row of baseline) {
+    freezeTree(row.state);
+    freezeTree(row.decodedState);
+    freezeTree(row.decodedErrors);
+    freezeTree(row.decodedProperties);
+  }
+  const expected = JSON.stringify(baseline);
+
+  const delay = 200;
+  const getParams = eufy.api.getDeviceParamList;
+  let started = 0;
+  let inFlight = 0;
+  let peak = 0;
+  eufy.api.getDeviceParamList = async () => {
+    started++;
+    peak = Math.max(peak, ++inFlight);
+    await setTimeout(delay);
+    inFlight--;
+    return { params: [] };
+  };
+  const start = performance.now();
+  const delayed = await ctx.deviceList();
+  const elapsed = performance.now() - start;
+
+  assert.equal(started, fixtures.length);
+  assert.equal(peak, fixtures.length);
+  assert.ok(elapsed < delay * 2.5, `list took ${elapsed.toFixed(0)} ms for a ${delay} ms lookup`);
+  assert.equal(JSON.stringify(delayed), expected);
+  assert.equal(delayed[1].state, baseline[1].state);
+  eufy.api.getDeviceParamList = getParams;
+  assert.equal(
+    JSON.stringify(await ctx.describeDevice(fixtures[1].device_sn)),
+    JSON.stringify(baseline[1], (key, value) => (key === "inventoryEvidence" ? undefined : value)),
+  );
+});
+
+test("overlapping lists with a stale roster queue one recordings inventory refresh", async () => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const synced = Promise.withResolvers();
+  let scope = { epoch: 0 };
+  let roster = [{ sn: "first" }];
+  let rosterReads = 0;
+  const enrolled = [];
+  const ctx = {
+    state: createState(),
+    eufy: {
+      getInventoryScope: () => scope,
+      async getDevices() {
+        rosterReads++;
+        return roster;
+      },
+      async getDevice(sn) {
+        if (sn === "first") {
+          entered.resolve();
+          await release.promise;
+        }
+        return { describe: () => ({ sn, capabilities: [] }), getProperties: () => ({}) };
+      },
+    },
+    recordings: {
+      async syncInventory(records) {
+        enrolled.push(records.map(({ sn }) => sn));
+        synced.resolve();
+      },
+    },
+  };
+  Object.assign(ctx, createDeviceView(ctx));
+
+  const first = ctx.deviceList();
+  await entered.promise;
+  const second = ctx.deviceList();
+  await setImmediate();
+  assert.equal(rosterReads, 2);
+  roster = [{ sn: "second" }];
+  scope = { epoch: 0 };
+  release.resolve();
+
+  for (const rows of await Promise.all([first, second]))
+    assert.deepEqual(
+      rows.map(({ sn }) => sn),
+      ["first"],
+    );
+  assert.deepEqual(enrolled, []);
+  await synced.promise;
+  await setImmediate();
+  assert.equal(rosterReads, 3);
+  assert.deepEqual(enrolled, [["second"]]);
+});
+
+test("a roster change during recordings sync receives one follow-up sync", async () => {
+  let scope = { epoch: 0 };
+  let roster = [{ sn: "first" }];
+  const enrolled = [];
+  const synced = Promise.withResolvers();
+  const ctx = {
+    state: createState(),
+    eufy: {
+      getInventoryScope: () => scope,
+      getDevices: async () => roster,
+      getDevice: async (sn) => ({ describe: () => ({ sn, capabilities: [] }), getProperties: () => ({}) }),
+    },
+    recordings: {
+      async syncInventory(records) {
+        enrolled.push(records.map(({ sn }) => sn));
+        if (enrolled.length === 1) {
+          roster = [{ sn: "second" }];
+          scope = { epoch: 0 };
+        } else {
+          synced.resolve();
+        }
+      },
+    },
+  };
+  Object.assign(ctx, createDeviceView(ctx));
+  await ctx.deviceList();
+  await synced.promise;
+  await setImmediate();
+  assert.deepEqual(enrolled, [["first"], ["second"]]);
+});
+
 test("RTC media and a full information response are serviced before a heavy device list finishes", async (t) => {
   const { eufy, station, session } = createStateInventoryFixture(sdk, 48);
   const ctx = { state: createState(), eufy };
@@ -115,7 +254,7 @@ test("RTC media and a full information response are serviced before a heavy devi
     settled = true;
   });
   const traffic = (async () => {
-    await new Promise((resolve) => setImmediate(resolve));
+    await setImmediate();
     assert.equal(settled, false);
     session.keyframe();
     const result = await eufy.refreshDeviceState(station);

@@ -20,7 +20,6 @@ import {
 } from "./cached-property-evidence.mjs";
 
 const listSliceMs = 4;
-const listBatchSize = 4;
 // The host-facing view of a device: identity + capabilities + live property values + a stream path for
 // cameras. This is the shape the WS `devices.list` / `device.state` / `device.properties` commands and
 // the go2rtc camera registration both read, so a camera is "a device describeDevice gave a `stream`",
@@ -41,7 +40,8 @@ export function createDeviceView(ctx) {
   let mediaScope;
   let mediaGeneration;
   let listSequence = 0;
-  let publishedList = 0;
+  let publishedList;
+  let inventoryRefresh;
   const topology = createMediaTopology({
     scope: topologyScope,
     generation: topologyGeneration,
@@ -173,7 +173,7 @@ export function createDeviceView(ctx) {
     const devices = await listDevices();
     const record = devices.find((dev) => dev.sn === sn);
     if (!record) throw new Error("Device is not listed");
-    return describeRecord(record);
+    return projectRecord(record, await getDevice(record.sn));
   }
 
   function modelProjection(dev) {
@@ -185,8 +185,7 @@ export function createDeviceView(ctx) {
     return projection;
   }
 
-  async function describeRecord(record, reuseModel = false) {
-    const dev = await getDevice(record.sn, reuseModel);
+  function projectRecord(record, dev) {
     const projection = modelProjection(dev);
     const m = projection.manifest;
     const isCamera = m.capabilities.includes("camera") || m.capabilities.includes("video");
@@ -565,6 +564,38 @@ export function createDeviceView(ctx) {
     return [...reported, ...writeOnly];
   }
 
+  /** Refresh skipped recordings enrollment once for the current roster in this connection. */
+  function queueInventoryRefresh(previous, current) {
+    if (
+      !ctx.recordings ||
+      ctx.state.flags.stopping ||
+      previous.epoch !== current.epoch ||
+      previous.sdkScope?.epoch !== current.sdkScope?.epoch ||
+      current === publishedList?.scope ||
+      current === inventoryRefresh?.scope
+    )
+      return;
+    const refresh = { scope: current };
+    inventoryRefresh = refresh;
+    void setImmediate()
+      .then(() => {
+        if (inventoryRefresh !== refresh || ctx.state.flags.stopping) return;
+        const latest = topologyScope();
+        if (
+          latest === publishedList?.scope ||
+          latest.epoch !== current.epoch ||
+          latest.sdkScope?.epoch !== current.sdkScope?.epoch
+        )
+          return;
+        refresh.scope = latest;
+        return deviceList();
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (inventoryRefresh === refresh) inventoryRefresh = undefined;
+      });
+  }
+
   async function deviceList() {
     const sequence = ++listSequence;
     const observation = deviceListObservations.start();
@@ -573,30 +604,34 @@ export function createDeviceView(ctx) {
       observation.rosterSettled();
       const capturedScope = topologyScope();
       observation.beginDescriptions(devices.length);
-      const summaries = [];
-      let sliceStarted = performance.now();
-      for (let start = 0; start < devices.length; start += listBatchSize) {
-        const batch = await Promise.all(
-          devices.slice(start, start + listBatchSize).map((d) => {
-            const finishDescription = observation.startDescription();
-            return describeRecord(d, true).then(
-              (summary) => {
-                finishDescription(false);
-                return summary;
-              },
-              (e) => {
-                finishDescription(true);
-                return { sn: d.sn, error: publicError(e) };
-              },
-            );
-          }),
-        );
-        summaries.push(...batch);
-        if (start + listBatchSize < devices.length && performance.now() - sliceStarted >= listSliceMs) {
-          await setImmediate();
-          sliceStarted = performance.now();
-        }
-      }
+      let projectionMs = 0;
+      let nextSlice;
+      const summaries = await Promise.all(
+        devices.map(async (record) => {
+          const finishDescription = observation.startDescription();
+          try {
+            const dev = await getDevice(record.sn, true);
+            while (projectionMs >= listSliceMs) {
+              nextSlice ??= setImmediate().then(() => {
+                projectionMs = 0;
+                nextSlice = undefined;
+              });
+              await nextSlice;
+            }
+            const started = performance.now();
+            try {
+              const summary = projectRecord(record, dev);
+              finishDescription(false);
+              return summary;
+            } finally {
+              projectionMs += performance.now() - started;
+            }
+          } catch (error) {
+            finishDescription(true);
+            return { sn: record.sn, error: publicError(error) };
+          }
+        }),
+      );
       const evidence = inventoryByRoster.get(devices);
       if (evidence) {
         inventoryBySummary.set(summaries, evidence);
@@ -606,8 +641,9 @@ export function createDeviceView(ctx) {
         }
       }
       observation.descriptionsSettled();
-      if (topologyScope() === capturedScope && sequence >= publishedList) {
-        publishedList = sequence;
+      let currentScope = topologyScope();
+      if (currentScope === capturedScope && sequence >= (publishedList?.sequence ?? 0)) {
+        publishedList = { sequence, scope: capturedScope };
         const records = devices.map((record, index) => ({
           sn: record.sn,
           stationSn: record.stationSn ?? record.sn,
@@ -616,8 +652,11 @@ export function createDeviceView(ctx) {
           isCamera: !!summaries[index].stream,
           channel: record.raw?.device_channel,
         }));
-        await ctx.recordings?.syncInventory(records);
-        if (sequence === publishedList) {
+        if (ctx.recordings) {
+          await ctx.recordings.syncInventory(records);
+          currentScope = topologyScope();
+        }
+        if (currentScope === capturedScope && sequence === publishedList.sequence) {
           topology.publish(
             summaries.map((summary, index) => ({
               sn: summary.sn,
@@ -634,6 +673,7 @@ export function createDeviceView(ctx) {
           );
         }
       }
+      if (currentScope !== capturedScope) queueInventoryRefresh(capturedScope, currentScope);
       observation.finish();
       return summaries;
     } catch (error) {

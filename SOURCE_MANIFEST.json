@@ -136,8 +136,8 @@
       "sha256": "0c842aaba48bfeba1e10953e9b278448fec53f8be8a8c139ff42a07973564f4f"
     },
     "go2rtc-config.mjs": {
-      "bytes": 4557,
-      "sha256": "b65def93cb946024b9c671de48325930e2998ef3cd84dfd5fd0a25758a9fcf05"
+      "bytes": 5913,
+      "sha256": "c71b6a3e724be7cf428f705a2a49f2a95359c1b8831376adcecc33511a9ee9ab"
     },
     "package-lock.json": {
       "bytes": 26652,
@@ -212,8 +212,8 @@
       "sha256": "034bc1159ddfa6931728c3bad4a5f7f34e451b70cdae499c07394fe0cd2b089f"
     },
     "src/device-view.mjs": {
-      "bytes": 26679,
-      "sha256": "d001de8b39fb44bda39a950c2380ae2e839fd57b2d359fbd93ac18bd00498116"
+      "bytes": 28038,
+      "sha256": "090a4c31ecc7697cb8aecce35ecc23a3a35b5f3d26e21d02dfbfd392611d7576"
     },
     "src/diagnostics.mjs": {
       "bytes": 47643,
@@ -264,8 +264,8 @@
       "sha256": "3cbb1f4fcc5ff1975a4ba58240d04f5181d4240877bb96bd69faee64cd73ca36"
     },
     "src/http-routes.mjs": {
-      "bytes": 27094,
-      "sha256": "013acf907504d7195fc70ce49b10d76f35f400485cf8861c357430e5535ee802"
+      "bytes": 30045,
+      "sha256": "b52ed0868b4e39d063e41d9c367277545628be46c3cfbbe7cb9ea53f56b84c70"
     },
     "src/inventory-evidence.mjs": {
       "bytes": 3857,
@@ -492,8 +492,8 @@
       "sha256": "99e4035b6407c4b7d08d0b2e54e8a4570d532e13d15b764f8afa48d6876967d5"
     },
     "test/device-list-evidence.test.mjs": {
-      "bytes": 15065,
-      "sha256": "ab8bc64b253bc4257eb8c33e4a32cd04b1e6173667dfb28ec9a34295d3c78d60"
+      "bytes": 19285,
+      "sha256": "c0260c00cfb5ec48d192d8f39e0c59cdbe369520fa7006f68bbbb0f3c47d9d0a"
     },
     "test/device-liveness.test.mjs": {
       "bytes": 5192,
@@ -588,8 +588,8 @@
       "sha256": "50a91185734b33b28c8e0b2b1fa89ee2c09b0d918d73299e323c3cbaa1902269"
     },
     "test/go2rtc-config.test.mjs": {
-      "bytes": 9662,
-      "sha256": "5f3714963f98537996d3dca59345df0f648bce0cde2acb4904780dc3bab30b7a"
+      "bytes": 12425,
+      "sha256": "3b902be73fcfdbf4605668c739218f77a30465f50d1646bb8ec4fecfb7d73b52"
     },
     "test/guard-confirmation.test.mjs": {
       "bytes": 12160,
@@ -659,6 +659,10 @@
       "bytes": 6776,
       "sha256": "6dd1281ea750d706bfdf25804d598c898aae688e1804c77e844d4c09e6949cd1"
     },
+    "test/liveview-timing-route.test.mjs": {
+      "bytes": 6966,
+      "sha256": "0edc2663a2e42f0d91535add296507ca5e04c6f9c24d127b6aaeefd654ea8e71"
+    },
     "test/media-topology.test.mjs": {
       "bytes": 24071,
       "sha256": "f079f4351099e507edca34c4d3d75795accde3f0c7e12ad40887509ae8b923d5"
@@ -688,8 +692,8 @@
       "sha256": "9123fd7233d926f525aafb84ced4ca063b53d25081e0f6f364c309ef414b0c81"
     },
     "test/profile-state-inventory.mjs": {
-      "bytes": 4657,
-      "sha256": "8d1102035c874dcedbe64c8fc138c829dd5c8e121354c2f0306c8277a7e51b3d"
+      "bytes": 5261,
+      "sha256": "db4919ae821d8dabb50f0bec05229af5b1d0a3e53937f4fc51713dd381417608"
     },
     "test/progressive-settings.test.mjs": {
       "bytes": 16440,
