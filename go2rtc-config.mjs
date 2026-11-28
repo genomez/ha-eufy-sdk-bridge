@@ -17,6 +17,10 @@ const isCamera = (d) => Boolean(d.stream);
 
 export async function writeGo2rtcConfig(cfg, devices) {
   const cams = devices.filter(isCamera);
+  const configuredBitrate = process.env.EUFY_T9000_LIVEVIEW_BITRATE?.trim() ?? "2M";
+  const bitrate = /^\d+(?:\.\d+)?[kM]?$/.test(configuredBitrate) || configuredBitrate === "" ? configuredBitrate : "2M";
+  // go2rtc 1.9.9 adds -b:v, -maxrate and -bufsize without replacing the H.264 preset.
+  const bitrateOption = bitrate && bitrate !== "0" ? `#bitrate=${bitrate}` : "";
   const isSerial = (sn) => typeof sn === "string" && sn.length > 0 && sn.trim() === sn;
   const isT9000Camera = (d) => {
     if (!isSerial(d.sn) || !isSerial(d.stationSn) || d.sn === d.stationSn) return false;
@@ -52,7 +56,10 @@ export async function writeGo2rtcConfig(cfg, devices) {
     // T9000 feeds can carry H.264 or HEVC; convert to H.264 for consumers. Retain discovery packets
     // and suppress FPS probing only on this positively bound route; preserve automatic detection.
     const input = startupInput ? "#input=s1-startup" : "";
-    lines.push(`  ${d.sn}: ffmpeg:http://${cfg.selfHost}:${cfg.port}/stream/${d.sn}#video=${video}#async${input}`);
+    const rate = video === "h264" ? bitrateOption : "";
+    lines.push(
+      `  ${d.sn}: ffmpeg:http://${cfg.selfHost}:${cfg.port}/stream/${d.sn}#video=${video}#async${input}${rate}`,
+    );
   }
   const yaml = lines.join("\n") + "\n";
   await mkdir(dirname(cfg.go2rtcConfig), { recursive: true }).catch(() => {});
