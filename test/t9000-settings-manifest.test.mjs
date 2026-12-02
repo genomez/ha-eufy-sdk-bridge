@@ -83,6 +83,89 @@ export async function sdkFixture(model, deviceType, parent = "T9000") {
   const dev = await view.getDevice("fixture-camera");
   return { eufy, dev, view };
 }
+
+for (const [model, type] of [
+  ["T8425", 47],
+  ["T8426", 87],
+]) {
+  test(`${model} and T9000 retained summaries match ordinary reads before and after a model update`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { eufy, dev, view } = await sdkFixture(model, type);
+    t.after(() => eufy.disconnect());
+    const devices = eufy.registry.devices;
+    devices[0].params[1224] = "1";
+    const station = await view.getDevice("fixture-station");
+    dev.applyParams({ 65001: "fixture-value" });
+    const models = new Map([
+      [station.sn, station],
+      [dev.sn, dev],
+    ]);
+    const scope = { epoch: 0 };
+    const snapshot = {
+      devices,
+      inventoryEvidence: {
+        version: 1,
+        generation: 1,
+        completedAtMs: 10,
+        quality: "complete",
+        attempted: 1,
+        failed: 0,
+        lastCompleteSuccessMs: 10,
+        rows: Object.fromEntries(devices.map(({ sn }) => [sn, { quality: "fresh", lastSuccessfulObservationMs: 10 }])),
+      },
+    };
+    const sdk = {
+      api: { auth: { userId: "fixture" } },
+      getInventoryScope: () => scope,
+      getInventorySnapshot: () => snapshot,
+      getDevicesWithInventory: async () => snapshot,
+      getDevice: async (sn) => models.get(sn),
+    };
+    const host = createDeviceView({ eufy: sdk, state: createState() });
+    const withoutInventoryEvidence = (summaries) => summaries.map(({ inventoryEvidence, ...summary }) => summary);
+    const ordinary = await host.deviceList();
+    assert.equal(ordinary[0].decodedState.arming.mode, 1);
+    const camera = ordinary[1];
+    assert.equal(camera.state.lightSchedule, "null");
+    assert.deepEqual(JSON.parse(camera.decodedState.light.lightSchedule), [{ day: 1, nested: { start: 2 } }]);
+    assert.equal(camera.decodedState.light.isOn, false);
+    assert.equal(typeof camera.decodedState.camera.recordingQuality, "number");
+    assert.equal(typeof camera.decodedState.camera.statusLed, "boolean");
+    assert.equal(camera.state.unknown_65001, "fixture-value");
+
+    const refresh = t.mock.fn(async () => {});
+    for (const device of models.values()) device.setFreshnessPolicy({ staleAfterMs: -1, refresh });
+    const cloud = Promise.withResolvers();
+    sdk.getDevicesWithInventory = () => cloud.promise;
+    const first = host.deviceList({ host: true });
+    t.mock.timers.tick(8000);
+    const retained = await first;
+    assert.equal(host.getInventoryEvidence(retained).quality, "retained");
+    assert.deepEqual(withoutInventoryEvidence(retained), withoutInventoryEvidence(ordinary));
+
+    const revisions = [station.projectionRevision, dev.projectionRevision];
+    station.applyParams({ 1224: "0" });
+    dev.applyParams({ 1400: "1", 65001: "updated-value" });
+    assert.ok(station.projectionRevision > revisions[0]);
+    assert.ok(dev.projectionRevision > revisions[1]);
+    const updated = await host.deviceList({ host: true });
+    assert.equal(host.getInventoryEvidence(updated).quality, "retained");
+    assert.equal(updated[0].decodedState.arming.mode, 0);
+    assert.equal(updated[1].decodedState.light.isOn, true);
+    assert.equal(updated[1].state.unknown_65001, "updated-value");
+    assert.equal(refresh.mock.callCount(), 0);
+
+    const independent = createDeviceView({
+      eufy: { ...sdk, getDevicesWithInventory: async () => snapshot },
+      state: createState(),
+    });
+    assert.deepEqual(withoutInventoryEvidence(updated), withoutInventoryEvidence(await independent.deviceList()));
+    assert.equal(refresh.mock.callCount(), 2);
+    cloud.resolve(snapshot);
+    await new Promise(setImmediate);
+  });
+}
+
 for (const [model, type] of [
   ["T8425", 47],
   ["T8416", 104],

@@ -319,6 +319,7 @@ function hostFixture(t, options) {
       const property = sn === "A" ? "armingMode" : "light";
       const accessor = sn === "A" ? "guard" : "light";
       const camera = sn === "B";
+      let suppressed = false;
       const dev = {
         stationSn,
         projectionRevision: 0,
@@ -340,20 +341,22 @@ function hostFixture(t, options) {
           ],
         }),
         getProperties() {
-          calls.freshness++;
+          if (!suppressed) calls.freshness++;
           return { [property]: { value: this.value } };
         },
         refreshPropertiesIfStale() {
-          calls.freshness++;
+          if (!suppressed) calls.freshness++;
         },
-        observedPropertyParameters() {
-          return [{ property, value: this.value }];
-        },
-        getPropertyValue() {
-          return this.value;
+        readWithoutRefresh(read) {
+          suppressed = true;
+          try {
+            return read();
+          } finally {
+            suppressed = false;
+          }
         },
         [accessor]() {
-          calls.freshness++;
+          if (!suppressed) calls.freshness++;
           return { [property]: this.value };
         },
       };
@@ -361,6 +364,8 @@ function hostFixture(t, options) {
     }),
   );
   let refresh = async () => snapshot;
+  let describe = async (sn) => models.get(sn);
+  let syncInventory = async () => {};
   const ctx = {
     cfg: {},
     dbg() {},
@@ -378,12 +383,13 @@ function hostFixture(t, options) {
       },
       async getDevice(sn) {
         calls.models++;
-        return models.get(sn);
+        return describe(sn);
       },
     },
     recordings: {
       async syncInventory(records) {
         calls.recordings.push(records.map(({ sn }) => sn));
+        await syncInventory();
       },
       preempt() {},
     },
@@ -417,6 +423,16 @@ function hostFixture(t, options) {
     waitForRoster() {
       const gate = Promise.withResolvers();
       refresh = () => gate.promise;
+      return gate;
+    },
+    waitForDescription() {
+      const gate = Promise.withResolvers();
+      describe = (sn) => (sn === "B" ? gate.promise : models.get(sn));
+      return gate;
+    },
+    waitForPublication() {
+      const gate = Promise.withResolvers();
+      syncInventory = () => gate.promise;
       return gate;
     },
     useCurrentRoster() {
@@ -527,7 +543,7 @@ test("websocket lists share a deadline and serve live retained state while the r
 });
 
 test("clock starts with an authoritative device.state lookup and only the websocket list can fall back", async (t) => {
-  const f = hostFixture(t, { rosterWaitMs: 80 });
+  const f = hostFixture(t, { hostWaitMs: 80 });
   await f.ctx.deviceList();
   const cloud = f.waitForRoster();
   const description = f.command(1, "device.state", { sn: "B" });
@@ -543,6 +559,137 @@ test("clock starts with an authoritative device.state lookup and only the websoc
   await Promise.all([description, internal]);
   assert.equal(f.reply(1).ok, true);
   assert.ok(f.calls.recordings.length > 1);
+});
+
+test("hosts joining before and after the roster completes share its deadline and one late publication", async (t) => {
+  const f = hostFixture(t);
+  const events = fallbackEvents(t);
+  await f.ctx.deviceList();
+  const roster = f.waitForRoster();
+  const description = f.waitForDescription();
+  const first = f.command(1);
+  await tick();
+  f.advance(2000);
+  const rosterJoiner = f.command(2);
+  f.advance(4000);
+  roster.resolve(f.roster(f.rows));
+  await tick();
+  assert.equal(f.calls.models, 4);
+  f.advance(1000);
+  const descriptionJoiner = f.command(3);
+  f.advance(999);
+  await tick();
+  assert.equal(f.sent.length, 0);
+  f.advance(1);
+  await Promise.all([first, rosterJoiner, descriptionJoiner]);
+  await f.command(4);
+  for (const id of [1, 2, 3, 4]) assert.equal(f.reply(id).inventoryEvidence.quality, "retained");
+  assert.equal(f.calls.refresh, 2);
+  assert.equal(f.calls.models, 4);
+  assert.equal(f.calls.recordings.length, 1);
+  assert.equal(events.length, 1);
+
+  f.advance(4000);
+  description.resolve(f.models.get("B"));
+  await tick();
+  assert.deepEqual(f.calls.recordings, [
+    ["A", "B"],
+    ["A", "B"],
+  ]);
+  assert.equal(f.ctx.getDeviceListEvidence().recent.at(-1).durationMs, 12_000);
+  assert.equal(f.sent.length, 4);
+
+  f.useCurrentRoster();
+  await f.command(5);
+  assert.equal(f.calls.refresh, 3);
+  assert.equal(f.calls.models, 6);
+  assert.equal(f.reply(5).inventoryEvidence.quality, "complete");
+});
+
+test("a fast roster and descriptions still fall back while recordings inventory publication waits", async (t) => {
+  const f = hostFixture(t);
+  await f.ctx.deviceList();
+  const publication = f.waitForPublication();
+  const first = f.command(1);
+  await tick();
+  assert.equal(f.calls.models, 4);
+  assert.equal(f.calls.recordings.length, 2);
+  f.advance(7999);
+  await tick();
+  assert.equal(f.sent.length, 0);
+  const second = f.command(2);
+  f.advance(1);
+  await Promise.all([first, second]);
+  for (const id of [1, 2]) assert.equal(f.reply(id).inventoryEvidence.quality, "retained");
+  assert.equal(f.calls.refresh, 2);
+  assert.equal(f.calls.recordings.length, 2);
+  assert.equal(f.ctx.getDeviceListEvidence().completed, 1);
+  publication.resolve();
+  await tick();
+  assert.equal(f.ctx.getDeviceListEvidence().completed, 2);
+  assert.equal(f.calls.recordings.length, 2);
+});
+
+test("a host starts a fresh roster when the previous host operation is older than 120 seconds", async (t) => {
+  const f = hostFixture(t);
+  await f.ctx.deviceList();
+  const oldRoster = f.waitForRoster();
+  const first = f.command(1);
+  await tick();
+  f.advance(120_000);
+  await first;
+  await f.command(2);
+  assert.equal(f.reply(2).inventoryEvidence.quality, "retained");
+  assert.equal(f.calls.refresh, 2);
+  f.advance(1);
+
+  f.useCurrentRoster();
+  await f.command(3);
+  assert.equal(f.calls.refresh, 3);
+  assert.equal(f.reply(3).inventoryEvidence.quality, "complete");
+  oldRoster.resolve(f.roster(f.rows.slice(0, 1)));
+  await tick();
+  assert.equal(f.ctx.getCachedStationSn("B"), "A");
+  assert.deepEqual(f.calls.recordings, [
+    ["A", "B"],
+    ["A", "B"],
+  ]);
+});
+
+for (const scenario of ["cold start", "an older SDK model"]) {
+  test(`slow descriptions wait for the authoritative result with ${scenario}`, async (t) => {
+    const f = hostFixture(t);
+    if (scenario !== "cold start") {
+      await f.ctx.deviceList();
+      f.models.get("B").readWithoutRefresh = undefined;
+    }
+    const description = f.waitForDescription();
+    const pending = f.command(1);
+    await tick();
+    f.advance(8000);
+    await tick();
+    assert.equal(f.sent.length, 0);
+    description.resolve(f.models.get("B"));
+    await pending;
+    assert.equal(f.reply(1).inventoryEvidence.quality, "complete");
+  });
+}
+
+test("a session expiry in a description after fallback reaches recovery and preserves partial publication", async (t) => {
+  const f = hostFixture(t);
+  await f.ctx.deviceList();
+  const description = f.waitForDescription();
+  const pending = f.command(1);
+  await tick();
+  f.advance(8000);
+  await pending;
+  const error = Object.assign(new Error(), { name: "SessionExpiredError" });
+  description.reject(error);
+  await tick();
+  assert.deepEqual(f.calls.recovery, [error]);
+  assert.equal(f.ctx.getDeviceListEvidence().recent.at(-1).outcome, "partial_failure");
+  assert.equal(f.calls.recordings.length, 2);
+  assert.equal(f.sent.length, 1);
 });
 
 for (const scenario of [

@@ -20,13 +20,14 @@ import {
 } from "./cached-property-evidence.mjs";
 
 const listSliceMs = 4;
-const hostRosterWaitMs = 8000;
+const hostListWaitMs = 8000;
+const hostListMaxAgeMs = 120_000;
 // The host-facing view of a device: identity + capabilities + live property values + a stream path for
 // cameras. This is the shape the WS `devices.list` / `device.state` / `device.properties` commands and
 // the go2rtc camera registration both read, so a camera is "a device describeDevice gave a `stream`",
 // not `deviceClass === "camera"` (the SDK downgrades a camera behind a HomeBase to "other").
 
-export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) {
+export function createDeviceView(ctx, { hostWaitMs = hostListWaitMs } = {}) {
   const { eufy } = ctx;
   const { flags, streaming } = ctx.state;
   const retained = new Map();
@@ -39,6 +40,9 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
   let account = eufy.api?.auth?.userId;
   let epoch = 0;
   let listing;
+  let hostOperation;
+  let rosterSequence = 0;
+  let settledRosterSequence = 0;
   let successfulRoster;
   let rejectedRoster;
   let mediaScope;
@@ -121,14 +125,15 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
   }
 
   /** Share one current roster across a list operation and retire models no longer present. */
-  function listDevices(observation) {
+  function listDevices(observation, maxAgeMs = Infinity) {
     const generation = topologyGeneration();
-    if (listing?.generation === generation) {
+    const started = performance.now();
+    if (listing?.generation === generation && started - listing.started <= maxAgeMs) {
       observation?.rosterSource("shared_listing");
       return listing;
     }
     observation?.rosterSource("fresh_sdk");
-    const entry = { generation, started: performance.now() };
+    const entry = { generation, started, sequence: ++rosterSequence };
     entry.promise = Promise.resolve()
       .then(async () => {
         if (typeof eufy.getDevicesWithInventory !== "function") return eufy.getDevices();
@@ -137,23 +142,27 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
         return snapshot.devices;
       })
       .then((devices) => {
-        if (generation !== topologyGeneration()) throw new Error("Device list superseded");
+        if (generation !== topologyGeneration() || entry.sequence < settledRosterSequence)
+          throw new Error("Device list superseded");
         const present = new Set(devices.map((dev) => dev.sn));
         ctx.syncStorageTelemetryDevices?.(devices);
         ctx.syncCameraHealthDevices?.(devices);
         for (const sn of retained.keys()) if (!present.has(sn)) retained.delete(sn);
         for (const [sn, pending] of resolving) if (!present.has(sn)) pending.removed = true;
+        settledRosterSequence = entry.sequence;
         rejectedRoster = undefined;
         const evidence = inventoryByRoster.get(devices);
         if (evidence && evidence.quality !== "retained") successfulRoster = generation;
         return devices;
       })
       .catch((error) => {
-        if (generation === topologyGeneration()) rejectedRoster = generation;
+        if (generation === topologyGeneration() && entry.sequence >= settledRosterSequence) {
+          settledRosterSequence = entry.sequence;
+          rejectedRoster = generation;
+        }
         throw error;
       })
       .finally(() => {
-        if (entry.timer) clearTimeout(entry.timer);
         if (listing === entry) listing = undefined;
       });
     listing = entry;
@@ -215,14 +224,14 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
     }
     let values = projection.values;
     if (values) {
-      if (!cachedOnly) dev.refreshPropertiesIfStale?.();
+      dev.refreshPropertiesIfStale?.();
     } else {
       values = {
-        state: cachedOnly ? cachedPropertyState(dev) : propertyState(dev),
-        decoded: decodedReadings(dev, m, cachedOnly),
+        state: propertyState(dev),
+        decoded: decodedReadings(dev, m),
         properties: decodedProperties(dev, m),
       };
-      if (!cachedOnly) projection.values = values;
+      projection.values = values;
     }
     const { state } = values;
     return {
@@ -292,14 +301,6 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
     return out;
   }
 
-  /** Scalar readings from the live model without triggering its read-through freshness policy. */
-  function cachedPropertyState(dev) {
-    const out = {};
-    for (const { property, value } of dev.observedPropertyParameters())
-      if (value !== undefined) addPropertyState(out, property, value);
-    return out;
-  }
-
   function addPropertyState(out, name, value) {
     if (["lightScheduleConfig", "motionActivateLight", "unknown_1421", "unknown_1422"].includes(name)) return;
     out[name] =
@@ -311,18 +312,18 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
   }
 
   /** Read only the getters named by the SDK manifest; never invoke an action or setter. */
-  function decodedReadings(dev, manifest, cachedOnly) {
+  function decodedReadings(dev, manifest) {
     const errors = [];
     const decodedState = Object.fromEntries(
       (manifest.details ?? []).map((cap) => {
-        const surface = cachedOnly ? undefined : dev[cap.accessor]?.();
+        const surface = dev[cap.accessor]?.();
         return [
           cap.accessor,
           Object.fromEntries(
             cap.reads.map((read) => {
               let value;
               try {
-                value = cachedOnly ? dev.getPropertyValue(read.property) : surface?.[read.accessor];
+                value = surface?.[read.accessor];
                 if (cap.accessor === "light" && read.accessor === "lightSchedule") {
                   const entries = publicSchedule(value);
                   value = entries === null ? null : JSON.stringify(entries);
@@ -624,13 +625,12 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
       });
   }
 
-  function canUseRetainedRoster(entry) {
+  function canUseRetainedRoster(generation) {
     return (
-      listing === entry &&
       mediaAvailable() &&
-      entry.generation === topologyGeneration() &&
-      entry.generation === successfulRoster &&
-      entry.generation !== rejectedRoster &&
+      generation === topologyGeneration() &&
+      generation === successfulRoster &&
+      generation !== rejectedRoster &&
       !!account &&
       typeof eufy.getInventorySnapshot === "function"
     );
@@ -645,8 +645,9 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
     for (const record of snapshot.devices) {
       const dev = retained.get(record.sn);
       if (!dev || retainedSdkEpochs.get(dev) !== sdkEpoch) continue;
+      if (typeof dev.readWithoutRefresh !== "function") return undefined;
       try {
-        const summary = projectRecord(record, dev, true);
+        const summary = dev.readWithoutRefresh(() => projectRecord(record, dev, true));
         const observedAt = evidence.rows[summary.sn]?.lastSuccessfulObservationMs ?? null;
         summaries.push(summary);
         rows.push([summary.sn, { quality: "retained", lastSuccessfulObservationMs: observedAt }]);
@@ -657,49 +658,79 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
     return attachInventoryEvidence(summaries, { ...evidence, quality: "retained", rows: Object.fromEntries(rows) });
   }
 
-  /** A websocket deadline leaves the single authoritative list running through publication. */
-  async function hostDeviceList(entry, observation) {
-    if (!entry.hostResult) {
-      entry.hostResult = completeDeviceList(entry, observation).catch((error) => {
-        if (
-          entry.fallbackLogged &&
-          error?.name === "SessionExpiredError" &&
-          entry.generation === topologyGeneration() &&
-          !flags.stopping
-        )
-          ctx.maybeRecoverSession?.(error);
+  function recoverHostSession(operation) {
+    if (
+      operation.fallbackLogged &&
+      operation.sessionError &&
+      operation.generation === topologyGeneration() &&
+      !flags.stopping
+    )
+      ctx.maybeRecoverSession?.(operation.sessionError);
+  }
+
+  /** A websocket deadline leaves the shared authoritative list running through publication. */
+  function getHostOperation() {
+    const generation = topologyGeneration();
+    if (hostOperation?.generation === generation && performance.now() - hostOperation.started <= hostListMaxAgeMs)
+      return hostOperation;
+
+    const observation = deviceListObservations.start();
+    const entry = listDevices(observation, hostListMaxAgeMs);
+    const operation = { generation, started: entry.started };
+    hostOperation = operation;
+    const noteSessionError = (error) => {
+      if (error?.name !== "SessionExpiredError" || operation.sessionError) return;
+      operation.sessionError = error;
+      recoverHostSession(operation);
+    };
+    let timer;
+    operation.result = completeDeviceList(entry, observation, undefined, noteSessionError)
+      .catch((error) => {
+        noteSessionError(error);
         throw error;
+      })
+      .finally(() => {
+        if (timer !== undefined) clearTimeout(timer);
+        if (hostOperation === operation) hostOperation = undefined;
       });
-      void entry.hostResult.catch(() => {});
+    operation.reply = operation.result;
+    if (canUseRetainedRoster(generation)) {
+      const remaining = hostWaitMs - (performance.now() - entry.started);
+      const deadline =
+        remaining <= 0
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              timer = setTimeout(resolve, Math.ceil(remaining));
+              timer.unref?.();
+            });
+      operation.reply = Promise.race([operation.result, deadline]);
     }
-    if (canUseRetainedRoster(entry)) {
-      const remaining = rosterWaitMs - (performance.now() - entry.started);
-      if (remaining > 0) {
-        entry.deadline ??= new Promise((resolve) => {
-          entry.timer = setTimeout(resolve, Math.ceil(remaining));
-          entry.timer.unref?.();
-        });
-        await Promise.race([entry.promise, entry.deadline]);
-      }
-      if (canUseRetainedRoster(entry)) {
-        const summaries = retainedRoster(entry.generation.sdkEpoch);
-        if (summaries) {
-          deviceListObservations.retainedFallback();
-          if (!entry.fallbackLogged) {
-            entry.fallbackLogged = true;
-            pilotLog("devices_list_retained_fallback");
-          }
-          return summaries;
+    return operation;
+  }
+
+  async function hostDeviceList() {
+    const operation = getHostOperation();
+    const summaries = await operation.reply;
+    if (summaries) return summaries;
+    if (hostOperation === operation && canUseRetainedRoster(operation.generation)) {
+      const cached = retainedRoster(operation.generation.sdkEpoch);
+      if (cached) {
+        deviceListObservations.retainedFallback();
+        if (!operation.fallbackLogged) {
+          operation.fallbackLogged = true;
+          pilotLog("devices_list_retained_fallback");
+          recoverHostSession(operation);
         }
+        return cached;
       }
     }
-    return entry.hostResult;
+    return operation.result;
   }
 
   async function deviceList({ host = false, followup } = {}) {
+    if (host) return hostDeviceList();
     const observation = deviceListObservations.start();
-    const entry = listDevices(observation);
-    return host ? hostDeviceList(entry, observation) : completeDeviceList(entry, observation, followup);
+    return completeDeviceList(listDevices(observation), observation, followup);
   }
 
   function attachInventoryEvidence(summaries, evidence) {
@@ -712,7 +743,7 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
     return summaries;
   }
 
-  async function completeDeviceList(entry, observation, followup) {
+  async function completeDeviceList(entry, observation, followup, onDescriptionError) {
     const sequence = ++listSequence;
     if (followup) followup.sequence = sequence;
     try {
@@ -745,6 +776,7 @@ export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) 
             }
           } catch (error) {
             finishDescription(true);
+            onDescriptionError?.(error);
             return { sn: record.sn, error: publicError(error) };
           }
         }),
