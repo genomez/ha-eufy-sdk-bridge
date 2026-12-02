@@ -433,8 +433,8 @@ function routeContext(relay, openReadable) {
     broadcast() {}, createLiveStillTap: () => ({ onChunk() {}, flush() {} }),
   };
 }
-function response() {
-  const res = new Writable({ write(chunk, encoding, cb) { cb(); } });
+function response(chunks) {
+  const res = new Writable({ write(chunk, encoding, cb) { chunks?.push(Buffer.from(chunk)); cb(); } });
   res.writeHead = (status) => { res.statusCode = status; res.headersSent = true; };
   return res;
 }
@@ -459,6 +459,60 @@ test("actual /stream cleanup keeps pending and late Readable acquisitions reserv
   closed.resolve(); await tick();
   const next = await relay.acquireFeed("B"); next.finish();
   assert.equal(opens, 1);
+});
+
+test("a late producer after cancellation cannot attach to a reopened stream", async (t) => {
+  const { relay } = setup();
+  const entered = Promise.withResolvers();
+  const oldAcquisition = Promise.withResolvers();
+  const oldFeed = new PassThrough();
+  const newFeed = new PassThrough();
+  const signals = [];
+  const ctx = routeContext(relay, ({ signal }) => {
+    signals.push(signal);
+    if (signals.length === 1) {
+      entered.resolve();
+      return oldAcquisition.promise;
+    }
+    return newFeed;
+  });
+  const handler = createHttpHandler(ctx);
+  const oldChunks = [];
+  const newChunks = [];
+  const oldResponse = response(oldChunks);
+  const newResponse = response(newChunks);
+  t.after(() => {
+    oldAcquisition.resolve(oldFeed);
+    oldResponse.destroy();
+    newResponse.destroy();
+    oldFeed.destroy();
+    newFeed.destroy();
+    relay.stop();
+  });
+
+  const oldPull = handler(request("A"), oldResponse);
+  await entered.promise;
+  oldResponse.destroy();
+  await tick();
+  assert.equal(signals[0].aborted, true);
+
+  await handler(request("A"), newResponse);
+  assert.equal(newResponse.statusCode, 200);
+  newFeed.write("current frame");
+  oldFeed.write("late frame");
+  oldAcquisition.resolve(oldFeed);
+  await oldPull;
+  await tick();
+
+  assert.equal(oldResponse.headersSent, undefined);
+  assert.deepEqual(oldChunks, []);
+  assert.equal(oldFeed.closed, true);
+  assert.equal(newFeed.destroyed, false);
+  assert.equal(signals[1].aborted, false);
+  assert.deepEqual([...ctx.state.activeStreams.get("A").feeds], [newFeed]);
+  await code(relay.acquireFeed("B"), "webrtc_releasing");
+  newFeed.write("next frame");
+  assert.deepEqual(newChunks.map(String), ["current frame", "next frame"]);
 });
 
 test("/stream denies different-camera pull before SDK access, while existing actual feed stays open", async () => {

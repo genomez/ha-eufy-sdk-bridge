@@ -876,8 +876,8 @@
       "sha256": "d404f08c1fedbd6533800d1af094922e7d2f26ccd1b83172e877e374d01d94c2"
     },
     "test/webrtc-relay.test.mjs": {
-      "bytes": 51302,
-      "sha256": "689e34989d89c4623eb431e08cb5fdaf4c2bd9e45f24c63a1669e2cc3a830972"
+      "bytes": 53055,
+      "sha256": "ad440fdaf4ecea85c8d3287f80176da4d83943392c905d3889be63548becca30"
     },
     "test/wiring.test.mjs": {
       "bytes": 7878,
