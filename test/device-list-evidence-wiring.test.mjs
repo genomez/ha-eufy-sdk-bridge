@@ -266,7 +266,7 @@ test("failure after descriptions preserves original rejection and retains a fail
   assert.equal(sample.describe.failedCount, 0);
 });
 
-function hostFixture(t, options) {
+function hostFixture(t, { deviceCount = 2, ...options } = {}) {
   let now = 0;
   t.mock.method(performance, "now", () => now);
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -276,6 +276,8 @@ function hostFixture(t, options) {
     { sn: "A", stationSn: "A", model: "T9000" },
     { sn: "B", stationSn: "A", model: "T8425", raw: { device_channel: 1 } },
   ];
+  for (let i = rows.length; i < deviceCount; i++)
+    rows.push({ ...rows[1], sn: `fixture-${i}`, raw: { device_channel: i } });
   let scope = { epoch: 0 };
   let snapshot;
   function roster(devices) {
@@ -318,10 +320,11 @@ function hostFixture(t, options) {
     rows.map(({ sn, stationSn, model }) => {
       const property = sn === "A" ? "armingMode" : "light";
       const accessor = sn === "A" ? "guard" : "light";
-      const camera = sn === "B";
+      const camera = sn !== "A";
       let suppressed = false;
       const dev = {
         stationSn,
+        properties: [{ name: property, type: camera ? "bool" : "enum", writable: true }],
         projectionRevision: 0,
         value: camera ? false : 0,
         describe: () => ({
@@ -430,9 +433,15 @@ function hostFixture(t, options) {
       describe = (sn) => (sn === "B" ? gate.promise : models.get(sn));
       return gate;
     },
-    waitForPublication() {
+    setDescription(value) {
+      describe = value;
+    },
+    waitForPublication(once = false) {
       const gate = Promise.withResolvers();
-      syncInventory = () => gate.promise;
+      syncInventory = () => {
+        if (once) syncInventory = async () => {};
+        return gate.promise;
+      };
       return gate;
     },
     useCurrentRoster() {
@@ -747,4 +756,299 @@ test("a background session rejection reaches recovery and the next slow list can
   await next;
   assert.equal(f.reply(2).ok, false);
   assert.deepEqual(f.calls.recovery, [error, error]);
+});
+
+for (const lookupMs of [12_000, 14_000, 18_000]) {
+  test(`setup gets all 15 property manifests with ${lookupMs / 1000}s SDK lookups`, async (t) => {
+    const f = hostFixture(t, { deviceCount: 15 });
+    const properties = (id, sn) => f.command(id, "device.properties", { sn });
+    await f.command(0);
+    await properties(1, f.rows[0].sn);
+    const baseline = f.reply(1);
+    const gate = Promise.withResolvers();
+    f.setDescription(async (sn) => {
+      await gate.promise;
+      return f.models.get(sn);
+    });
+    const before = { ...f.calls };
+    const list = f.command(2);
+    await tick();
+    f.advance(7999);
+    assert.equal(f.reply(2), undefined);
+    f.advance(1);
+    await list;
+    assert.equal(f.reply(2).inventoryEvidence.quality, "retained");
+    assert.equal(f.reply(2).devices.length, 15);
+    for (const [index, { sn }] of f.reply(2).devices.entries()) {
+      const id = index + 3;
+      await properties(id, sn);
+      const result = f.reply(id);
+      assert.equal(result.ok, true);
+      assert.equal(result.sn, sn);
+      assert.equal(result.properties.length, 1);
+      assert.deepEqual(result.decodedProperties, f.reply(2).devices[index].decodedProperties);
+    }
+    assert.deepEqual(f.reply(3), { ...baseline, id: 3 });
+    assert.equal(f.calls.models, before.models + 15);
+    assert.equal(f.calls.refresh, before.refresh + 1);
+    assert.equal(f.calls.freshness, before.freshness);
+    assert.equal(f.ctx.getDeviceListEvidence().completed, 1);
+    f.advance(lookupMs - 8000);
+    gate.resolve();
+    await tick();
+    assert.equal(f.ctx.getDeviceListEvidence().recent.at(-1).durationMs, lookupMs);
+    assert.equal(f.calls.models, before.models + 15);
+  });
+}
+
+test("a slow device.properties lookup continues after fallback and reports a late session expiry once", async (t) => {
+  const f = hostFixture(t);
+  await f.ctx.deviceList();
+  const gate = f.waitForDescription();
+  const first = f.command(1, "device.properties", { sn: "B" });
+  await tick();
+  f.advance(7000);
+  const second = f.command(2, "device.properties", { sn: "B" });
+  f.advance(999);
+  assert.equal(f.sent.length, 0);
+  f.advance(1);
+  await Promise.all([first, second]);
+  assert.deepEqual(f.reply(2), { ...f.reply(1), id: 2 });
+  assert.equal(f.reply(1).ok, true);
+  assert.equal(f.calls.models, 3);
+  const error = Object.assign(new Error(), { name: "SessionExpiredError" });
+  gate.reject(error);
+  await tick();
+  assert.deepEqual(f.calls.recovery, [error]);
+  assert.equal(f.sent.length, 2);
+});
+
+test("fast device.properties projects the newly resolved model", async (t) => {
+  const f = hostFixture(t);
+  await f.ctx.deviceList();
+  const gate = f.waitForDescription();
+  const pending = f.command(1, "device.properties", { sn: "B" });
+  await tick();
+  f.advance(1000);
+  gate.resolve({ ...f.models.get("B"), properties: [] });
+  await pending;
+  assert.deepEqual(f.reply(1).properties, []);
+  assert.equal(f.reply(1).ok, true);
+  assert.equal(f.calls.models, 3);
+  assert.equal(f.calls.refresh, 1);
+  assert.equal(f.calls.snapshots, 0);
+});
+
+for (const condition of [
+  "fast rejection",
+  "SDK epoch changed",
+  "last roster rejected",
+  "stopping",
+  "sessionLost",
+  "recovering",
+]) {
+  test(`device.properties waits for and reports the real rejection when ${condition}`, async (t) => {
+    const f = hostFixture(t);
+    await f.ctx.deviceList();
+    if (condition === "SDK epoch changed") f.replaceEpoch();
+    if (condition === "last roster rejected") {
+      const roster = f.waitForRoster();
+      const list = f.ctx.deviceList();
+      roster.reject(new TypeError());
+      await assert.rejects(list, TypeError);
+    }
+    const gate = f.waitForDescription();
+    const pending = f.command(1, "device.properties", { sn: "B" });
+    await tick();
+    if (["stopping", "sessionLost", "recovering"].includes(condition)) f.ctx.state.flags[condition] = true;
+    f.advance(condition === "fast rejection" ? 1000 : 8000);
+    await tick();
+    assert.equal(f.sent.length, 0);
+    gate.reject(new TypeError());
+    await pending;
+    assert.equal(f.reply(1).ok, false);
+    assert.equal(f.reply(1).error, "TypeError");
+  });
+}
+
+function applyRealtimeValues(f) {
+  for (const [sn, value] of [
+    ["A", 2],
+    ["B", true],
+  ]) {
+    const model = f.models.get(sn);
+    model.value = value;
+    model.projectionRevision++;
+  }
+}
+
+function assertRealtimeValues(reply) {
+  assert.deepEqual(
+    reply.devices.map(({ state }) => state),
+    [{ armingMode: 2 }, { light: true }],
+  );
+  assert.deepEqual(
+    reply.devices.map(({ decodedState }) => decodedState),
+    [{ guard: { armingMode: 2 } }, { light: { light: true } }],
+  );
+}
+
+for (const scenario of ["before the deadline", "after the deadline", "without a completed list"]) {
+  test(`a list joiner receives current light and guard values ${scenario}`, async (t) => {
+    const f = hostFixture(t);
+    if (scenario !== "without a completed list") await f.ctx.deviceList();
+    else f.replaceEpoch();
+    const publication = f.waitForPublication();
+    const first = f.command(1);
+    await tick();
+    assert.ok(f.calls.recordings.length);
+    f.advance(scenario === "before the deadline" ? 4000 : 8000);
+    if (scenario === "after the deadline") await first;
+    applyRealtimeValues(f);
+    const joined = f.command(2);
+    const before = { ...f.calls };
+    if (scenario === "after the deadline") {
+      await joined;
+      assert.equal(f.reply(2).inventoryEvidence.quality, "retained");
+    } else {
+      await tick();
+      assert.equal(f.sent.length, 0);
+      publication.resolve();
+      await Promise.all([first, joined]);
+      assert.equal(f.reply(2).inventoryEvidence.quality, "complete");
+      assert.deepEqual(f.reply(2).inventoryEvidence, f.reply(1).inventoryEvidence);
+    }
+    assert.deepEqual(
+      f.reply(1).devices.map(({ state }) => state),
+      [{ armingMode: 0 }, { light: false }],
+    );
+    assertRealtimeValues(f.reply(2));
+    for (const key of ["refresh", "models", "freshness"]) assert.equal(f.calls[key], before[key], key);
+    publication.resolve();
+    await tick();
+  });
+}
+
+test("a request can fall back after a separate caller completes the first list in the generation", async (t) => {
+  const f = hostFixture(t);
+  const publication = f.waitForPublication(true);
+  const first = f.command(1);
+  await tick();
+  f.advance(8000);
+  assert.equal(f.sent.length, 0);
+  await f.ctx.deviceList();
+  applyRealtimeValues(f);
+  await f.command(2);
+  assert.equal(f.reply(1), undefined);
+  assert.equal(f.reply(2).inventoryEvidence.quality, "retained");
+  assertRealtimeValues(f.reply(2));
+  publication.resolve();
+  await first;
+  assert.equal(f.reply(1).inventoryEvidence.quality, "complete");
+});
+
+for (const firstLookup of ["background roster", "device.state"]) {
+  test(`a new SDK epoch cannot fall back after only a ${firstLookup} lookup`, async (t) => {
+    const f = hostFixture(t, { deviceCount: 3 });
+    await f.ctx.deviceList();
+    f.replaceEpoch();
+    const gate = f.waitForDescription();
+    const background = firstLookup === "background roster" ? f.ctx.deviceList() : undefined;
+    if (!background) await f.command(1, "device.state", { sn: "A" });
+    const pending = f.command(2);
+    await tick();
+    f.advance(8000);
+    await tick();
+    assert.equal(f.reply(2), undefined);
+    gate.resolve(f.models.get("B"));
+    await Promise.all([pending, background]);
+    assert.equal(f.reply(2).inventoryEvidence.quality, "complete");
+    assert.equal(f.reply(2).devices.length, 3);
+  });
+}
+
+for (const change of ["added", "empty", "model removed"]) {
+  test(`the retained list waits for a full result when the cached roster is ${change}`, async (t) => {
+    const f = hostFixture(t);
+    await f.ctx.deviceList();
+    let publication, background;
+    if (change === "model removed") {
+      publication = f.waitForPublication(true);
+      f.roster(f.rows.slice(0, 1));
+      background = f.ctx.deviceList();
+      await tick();
+      assert.equal(f.ctx.getCachedStationSn("B"), undefined);
+      f.roster(f.rows);
+    }
+    const roster = f.waitForRoster();
+    const pending = f.command(1);
+    if (change === "added") f.roster([...f.rows, { ...f.rows[1], sn: "fixture-added" }]);
+    if (change === "empty") f.roster([]);
+    await tick();
+    f.advance(8000);
+    await tick();
+    assert.equal(f.reply(1), undefined);
+    roster.resolve(f.roster(f.rows));
+    publication?.resolve();
+    await Promise.all([pending, background]);
+    assert.equal(f.reply(1).inventoryEvidence.quality, "complete");
+  });
+}
+
+test("a joined list keeps only the rows in the authoritative result", async (t) => {
+  const f = hostFixture(t, { deviceCount: 3 });
+  await f.ctx.deviceList();
+  const publication = f.waitForPublication();
+  const remaining = f.rows.slice(0, 2);
+  f.roster(remaining);
+  const first = f.command(1);
+  await tick();
+  applyRealtimeValues(f);
+  const join = f.command(2);
+  publication.resolve();
+  await Promise.all([first, join]);
+  assertRealtimeValues(f.reply(2));
+  assert.deepEqual(
+    f.reply(2).devices.map(({ sn }) => sn),
+    remaining.map(({ sn }) => sn),
+  );
+  assert.deepEqual(f.reply(2).inventoryEvidence, f.reply(1).inventoryEvidence);
+});
+
+test("a cached list keeps its error row and a joiner only replaces it with a current model", async (t) => {
+  const f = hostFixture(t, { deviceCount: 3 });
+  const missing = f.rows[2].sn;
+  f.setDescription((sn) => {
+    if (sn !== "A") throw new TypeError();
+    return f.models.get(sn);
+  });
+  const baseline = await f.ctx.deviceList();
+  const roster = f.waitForRoster();
+  const first = f.command(1);
+  await tick();
+  f.advance(8000);
+  await first;
+  assert.equal(f.reply(1).devices.length, 3);
+  for (const index of [1, 2]) {
+    const { inventoryEvidence, ...error } = f.reply(1).devices[index];
+    assert.equal(inventoryEvidence.quality, "retained");
+    assert.deepEqual(error, { sn: baseline[index].sn, error: baseline[index].error });
+  }
+  roster.resolve(f.roster(f.rows));
+  await tick();
+  f.useCurrentRoster();
+  const publication = f.waitForPublication();
+  const second = f.command(2);
+  await tick();
+  const joined = f.command(3);
+  f.setDescription((sn) => f.models.get(sn));
+  await f.ctx.getDevice("B");
+  publication.resolve();
+  await Promise.all([second, joined]);
+  assert.equal(f.reply(2).devices[1].error, "TypeError");
+  assert.deepEqual(f.reply(3).devices[1].state, { light: false });
+  assert.deepEqual(
+    f.reply(3).devices.find(({ sn }) => sn === missing),
+    f.reply(2).devices[2],
+  );
 });

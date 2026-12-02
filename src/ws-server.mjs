@@ -246,7 +246,8 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
           "light_confirmation_failed",
         ]);
         const code = allowed.has(error?.code) ? error.code : "light_confirmation_failed";
-        const reason = code === "light_confirmation_failed" ? "request_failed" : code.slice("light_confirmation_".length);
+        const reason =
+          code === "light_confirmation_failed" ? "request_failed" : code.slice("light_confirmation_".length);
         ctx.recordLightConfirmation?.("failed", reason);
         pilotLog(code, reason);
         return send(ws, { id: safeId, ok: false, error: "Light confirmation failed", code });
@@ -425,12 +426,13 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
           }
         }
         case "device.properties": {
-          const dev = await (ctx.getDevice?.(msg.sn) ?? eufy.getDevice(msg.sn));
-          return reply({
+          const project = (dev) => ({
             sn: msg.sn,
             properties: ctx.propertySpecs(dev),
             decodedProperties: ctx.decodedProperties(dev),
           });
+          if (ctx.readDeviceProperties) return reply(await ctx.readDeviceProperties(msg.sn, project));
+          return reply(project(await (ctx.getDevice?.(msg.sn) ?? eufy.getDevice(msg.sn))));
         }
         case "light.setSchedule":
         case "doorbell.quickResponses":

@@ -88,7 +88,9 @@ for (const [model, type] of [
   ["T8425", 47],
   ["T8426", 87],
 ]) {
-  test(`${model} and T9000 retained summaries match ordinary reads before and after a model update`, async (t) => {
+  test(`${model} and T9000 retained and joined summaries match ordinary SDK reads`, async (t) => {
+    let now = 0;
+    t.mock.method(performance, "now", () => now);
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const { eufy, dev, view } = await sdkFixture(model, type);
     t.after(() => eufy.disconnect());
@@ -121,7 +123,12 @@ for (const [model, type] of [
       getDevicesWithInventory: async () => snapshot,
       getDevice: async (sn) => models.get(sn),
     };
-    const host = createDeviceView({ eufy: sdk, state: createState() });
+    let publication;
+    const host = createDeviceView({
+      eufy: sdk,
+      state: createState(),
+      recordings: { syncInventory: () => publication?.promise },
+    });
     const withoutInventoryEvidence = (summaries) => summaries.map(({ inventoryEvidence, ...summary }) => summary);
     const ordinary = await host.deviceList();
     assert.equal(ordinary[0].decodedState.arming.mode, 1);
@@ -138,6 +145,7 @@ for (const [model, type] of [
     const cloud = Promise.withResolvers();
     sdk.getDevicesWithInventory = () => cloud.promise;
     const first = host.deviceList({ host: true });
+    now = 8000;
     t.mock.timers.tick(8000);
     const retained = await first;
     assert.equal(host.getInventoryEvidence(retained).quality, "retained");
@@ -163,6 +171,21 @@ for (const [model, type] of [
     assert.equal(refresh.mock.callCount(), 2);
     cloud.resolve(snapshot);
     await new Promise(setImmediate);
+
+    publication = Promise.withResolvers();
+    const original = host.deviceList({ host: true });
+    await new Promise(setImmediate);
+    dev.applyParams({ 1400: "0" });
+    station.applyParams({ 1224: "1" });
+    const joiner = host.deviceList({ host: true });
+    publication.resolve();
+    const [preUpdate, joined] = await Promise.all([original, joiner]);
+    assert.equal(preUpdate[0].decodedState.arming.mode, 0);
+    assert.equal(preUpdate[1].decodedState.light.isOn, true);
+    assert.equal(host.getInventoryEvidence(joined).quality, "complete");
+    assert.equal(joined[0].decodedState.arming.mode, 1);
+    assert.equal(joined[1].decodedState.light.isOn, false);
+    assert.deepEqual(withoutInventoryEvidence(joined), withoutInventoryEvidence(await independent.deviceList()));
   });
 }
 

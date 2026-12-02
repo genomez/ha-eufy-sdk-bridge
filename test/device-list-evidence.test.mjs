@@ -159,7 +159,7 @@ test("retained replies read updated SDK models without fetching or scheduling de
   });
   const ctx = { state: createState(), eufy };
   Object.assign(ctx, createDeviceView(ctx));
-  await ctx.deviceList();
+  const normal = await ctx.deviceList();
   const baseline = eufy.getInventorySnapshot();
   const station = models.get(fixtures[0].device_sn);
   const camera = models.get(fixtures[1].device_sn);
@@ -182,7 +182,7 @@ test("retained replies read updated SDK models without fetching or scheduling de
   t.mock.timers.tick(8000);
   try {
     const rows = await pending;
-    assert.equal(rows.length, 2);
+    assert.equal(rows.length, 3);
     assert.equal(rows[0].state.armingMode, 63);
     assert.equal(rows[0].decodedState.arming.mode, 63);
     assert.equal(rows[1].state.light, false);
@@ -192,7 +192,11 @@ test("retained replies read updated SDK models without fetching or scheduling de
     assert.equal(refresh.mock.callCount(), 0);
     const evidence = ctx.getInventoryEvidence(rows);
     assert.equal(evidence.quality, "retained");
-    assert.equal(Object.hasOwn(evidence.rows, missing), false);
+    const { inventoryEvidence: retainedErrorEvidence, ...retainedError } = rows[2];
+    const { inventoryEvidence: normalErrorEvidence, ...normalError } = normal[2];
+    assert.deepEqual(retainedError, normalError);
+    assert.deepEqual(retainedErrorEvidence, { ...normalErrorEvidence, quality: "retained" });
+    assert.deepEqual(evidence.rows[missing], retainedErrorEvidence);
     assert.deepEqual(eufy.getInventorySnapshot(), baseline);
   } finally {
     release.resolve();

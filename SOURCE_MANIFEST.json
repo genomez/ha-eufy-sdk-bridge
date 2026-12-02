@@ -212,8 +212,8 @@
       "sha256": "32156aa73420ba0a6a2bf80b04060b9befb84996bf3442c621d11cfb7becde70"
     },
     "src/device-view.mjs": {
-      "bytes": 33806,
-      "sha256": "7c80305113a40ae3d2c8d59d666a16b4620a55cff0ab35558ad22c2a3d26b4c4"
+      "bytes": 36589,
+      "sha256": "e5b54d26a8b134d8b9d29113d7dfe813e99a154ef1aea25b46afdcc3856834c0"
     },
     "src/diagnostics.mjs": {
       "bytes": 47643,
@@ -440,8 +440,8 @@
       "sha256": "8986f17cd215b443abfc24d4670b944ac03b0b8bbb5f2656dd6af5b530285157"
     },
     "src/ws-server.mjs": {
-      "bytes": 28572,
-      "sha256": "6dc80e1b9eb5c3daae65e8b1b182c9cc1b05210912a1584975ae8bcf8712295a"
+      "bytes": 28709,
+      "sha256": "4f91a5f4bba9f7e92f585132333866ee2c563b3a2497b1cde88ede9536498cf7"
     },
     "streams.mjs": {
       "bytes": 5520,
@@ -488,12 +488,12 @@
       "sha256": "6daeef92187e9cbded86a4dd8658ef7828179234d1b1c3e62ae369cd91d22156"
     },
     "test/device-list-evidence-wiring.test.mjs": {
-      "bytes": 24621,
-      "sha256": "769feb8c1395ec6baef074ffcb3bd9a8d185863cce9c29034f20e672300528b5"
+      "bytes": 35544,
+      "sha256": "eea05bb2158e3ebe9da0d7d8059a79cee33c17c433a52cd48c5ba56469760558"
     },
     "test/device-list-evidence.test.mjs": {
-      "bytes": 24540,
-      "sha256": "96d781ef09f9c8e7eab7976f1f94a4ae377d277377502385846d65ec09bed77b"
+      "bytes": 24870,
+      "sha256": "886aed409caac7b8ca09ec34ecf883981757887331c5b035e582a14a38bc4411"
     },
     "test/device-liveness.test.mjs": {
       "bytes": 5192,
@@ -860,8 +860,8 @@
       "sha256": "e0f7f8d17119eae3036bb066fdf44cdf49a975ce5e57a4b806f2040105b0bcfb"
     },
     "test/t9000-settings-manifest.test.mjs": {
-      "bytes": 20756,
-      "sha256": "52ab3a39ec38d00f3fec252d9b94cc5a2802074b866e873b15223dfc8aca07d3"
+      "bytes": 21712,
+      "sha256": "79262801464d5e826436c1a916b21a9d84cb5552f69e47b6304c622dbcc8466a"
     },
     "test/watchdog-evidence.test.mjs": {
       "bytes": 10330,
