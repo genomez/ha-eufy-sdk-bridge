@@ -264,8 +264,8 @@
       "sha256": "3cbb1f4fcc5ff1975a4ba58240d04f5181d4240877bb96bd69faee64cd73ca36"
     },
     "src/http-routes.mjs": {
-      "bytes": 30045,
-      "sha256": "b52ed0868b4e39d063e41d9c367277545628be46c3cfbbe7cb9ea53f56b84c70"
+      "bytes": 30124,
+      "sha256": "8788a2f58b2835ea2ee533afc265f50355f60cc720c5af2501c0c019130cc5ad"
     },
     "src/inventory-evidence.mjs": {
       "bytes": 3857,
@@ -852,8 +852,8 @@
       "sha256": "6f0950a64c0176677ee4234e5d43d5b3f3085938a5f852c2f7115dfa61d06ddc"
     },
     "test/stream-mime.test.mjs": {
-      "bytes": 2305,
-      "sha256": "7495080b03c94b882c310cc4d8dc1ec034f5b9801ec9960059d87d8ef41100a0"
+      "bytes": 3149,
+      "sha256": "dd0b2aaa44a9646a5de4aedc37e183e90ce19853cbc4ad357ca168bfc417a361"
     },
     "test/t9000-media-diagnostics.test.mjs": {
       "bytes": 6994,

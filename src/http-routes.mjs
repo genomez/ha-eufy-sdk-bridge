@@ -48,14 +48,16 @@ export function createHttpHandler(ctx) {
   const { flags } = ctx.state;
   const { streaming, idleSuspended, activeStreams, lastPullAttempt, rtspLastActive } = ctx.state;
   const timingSource = ctx.t9000TimingSource ?? t9000TimingSource;
-  const patchGo2rtcSource = ctx.patchGo2rtcSource ?? (async (sn, src) => {
-    const query = `name=${encodeURIComponent(sn)}&src=${encodeURIComponent(src)}`;
-    const r = await fetch(`http://127.0.0.1:${GO2RTC_API_PORT}/api/streams?${query}`, {
-      method: "PATCH",
-      signal: AbortSignal.timeout(5000),
+  const patchGo2rtcSource =
+    ctx.patchGo2rtcSource ??
+    (async (sn, src) => {
+      const query = `name=${encodeURIComponent(sn)}&src=${encodeURIComponent(src)}`;
+      const r = await fetch(`http://127.0.0.1:${GO2RTC_API_PORT}/api/streams?${query}`, {
+        method: "PATCH",
+        signal: AbortSignal.timeout(5000),
+      });
+      return r.ok;
     });
-    return r.ok;
-  });
   const timingVariants = new Map(); // sn -> configured variant since startup; absent means "default"
   const timingQueue = new Map(); // sn -> tail of that camera's serialized switches
 
@@ -596,7 +598,9 @@ export function createHttpHandler(ctx) {
         const client = onT9000 ? eufy : await openStreamClient(sn, cfg);
         if (usedStreamClient) acquiredStreamClient = client;
         if (stopAcquisition()) return;
-        const device = onT9000 && topology?.device ? topology.device : await client.getDevice(sn);
+        const device = onT9000
+          ? (topology.device ?? (await (ctx.getDevice?.(sn) ?? eufy.getDevice(sn))))
+          : await client.getDevice(sn);
         const cam = device.camera?.();
         if (stopAcquisition()) return;
         topology?.assertCurrent?.();
