@@ -154,6 +154,17 @@ test("T8426 advertises preset list and preview in the projected P2P device manif
   assert.ok(ptz.undescribedActions.includes("preset.preview"));
 });
 
+test("T8426 advertises preset preview on T9000 without offering preset list", async () => {
+  const { dev, view } = await sdkFixture("T8426", 87);
+  const ptz = view.decodedProperties(dev).details.find(({ accessor }) => accessor === "ptz");
+  assert.ok(ptz?.undescribedActions.includes("preset.preview"));
+  assert.equal(ptz.undescribedActions.includes("preset.list"), false);
+  assert.equal(
+    ptz.actions.some(({ name }) => name === "preset.list"),
+    false,
+  );
+});
+
 test("non-T9000 recording options remain the SDK's legacy labels", async () => {
   const { dev, view } = await sdkFixture("T8425", 47, "T8030");
   assert.deepEqual(

@@ -25,7 +25,7 @@
     },
     "BUILD_PROVENANCE.json": {
       "bytes": 575,
-      "sha256": "e8ab28e0631ef92db719e14db6edad555b0e6c31e94c87645863c5708acaf363"
+      "sha256": "acce4fa691dd9fdb29abe97359cba1f17d7e7baaac9b3f9c5e1863e10f599302"
     },
     "CONTRIBUTING.md": {
       "bytes": 974,
@@ -141,7 +141,7 @@
     },
     "package-lock.json": {
       "bytes": 26652,
-      "sha256": "34252d18cea5b1a56a0d3e342957dd17ad9c7e63a192d51b1e02265fc0228d96"
+      "sha256": "880663c84dab822103c1fab42aebcfbe204880917d7be3cbeacca80970bf578f"
     },
     "package.json": {
       "bytes": 1333,
@@ -860,8 +860,8 @@
       "sha256": "e0f7f8d17119eae3036bb066fdf44cdf49a975ce5e57a4b806f2040105b0bcfb"
     },
     "test/t9000-settings-manifest.test.mjs": {
-      "bytes": 16674,
-      "sha256": "2a67e99a4134590cd52b948934aabcdd2dc551a35fad6f28d918d768f6e9ebf0"
+      "bytes": 17148,
+      "sha256": "f37ca7bfed3119d164d82b02bc508650bb227740c96cfabf888198d9c50504f3"
     },
     "test/watchdog-evidence.test.mjs": {
       "bytes": 10330,
