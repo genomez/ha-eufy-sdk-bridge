@@ -227,6 +227,42 @@ test("a roster change during recordings sync receives one follow-up sync", async
   assert.deepEqual(enrolled, [["first"], ["second"]]);
 });
 
+test("a failed follow-up recordings inventory refresh logs only a fixed event", async (t) => {
+  const logged = [];
+  const write = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (chunk, ...args) => {
+    if (typeof chunk !== "string") return write(chunk, ...args);
+    logged.push(JSON.parse(chunk));
+    return true;
+  });
+  let scope = { epoch: 0 };
+  let refreshes = 0;
+  const ctx = {
+    state: createState(),
+    eufy: {
+      getInventoryScope: () => scope,
+      getDevices: async () => [],
+    },
+    recordings: {
+      async syncInventory() {
+        if (++refreshes === 1) scope = { epoch: 0 };
+        else if (refreshes === 2) throw new Error("private fixture detail");
+      },
+    },
+  };
+  Object.assign(ctx, createDeviceView(ctx));
+
+  assert.deepEqual(await ctx.deviceList(), []);
+  await setImmediate();
+  assert.equal(refreshes, 2);
+  assert.deepEqual(logged.map(({ ts, ...record }) => record), [{ event: "recordings_inventory_refresh_failed" }]);
+
+  assert.deepEqual(await ctx.deviceList(), []);
+  await setImmediate();
+  assert.equal(refreshes, 3);
+  assert.equal(logged.length, 1);
+});
+
 test("RTC media and a full information response are serviced before a heavy device list finishes", async (t) => {
   const { eufy, station, session } = createStateInventoryFixture(sdk, 48);
   const ctx = { state: createState(), eufy };

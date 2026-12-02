@@ -3,7 +3,7 @@ import { inventoryEvidence, inventoryRow } from "./inventory-evidence.mjs";
 import { deviceEvidence, evidenceRuntime, stateEvidence } from "./state-evidence.mjs";
 /** Modified for genomez S1 experimental source preview, 2026-10-18. */
 import { createMediaTopology } from "./media-topology.mjs";
-import { publicError } from "./pilot-log.mjs";
+import { pilotLog, publicError } from "./pilot-log.mjs";
 import { ordinaryPropertyValue } from "./property-value.mjs";
 import { onBatteryPower } from "./power.mjs";
 import { commandHealth } from "./command-health.mjs";
@@ -590,7 +590,7 @@ export function createDeviceView(ctx) {
         refresh.scope = latest;
         return deviceList();
       })
-      .catch(() => {})
+      .catch(() => pilotLog("recordings_inventory_refresh_failed"))
       .finally(() => {
         if (inventoryRefresh === refresh) inventoryRefresh = undefined;
       });

@@ -212,8 +212,8 @@
       "sha256": "034bc1159ddfa6931728c3bad4a5f7f34e451b70cdae499c07394fe0cd2b089f"
     },
     "src/device-view.mjs": {
-      "bytes": 28038,
-      "sha256": "090a4c31ecc7697cb8aecce35ecc23a3a35b5f3d26e21d02dfbfd392611d7576"
+      "bytes": 28093,
+      "sha256": "429c24826372b736df0e3d5185cd241b79ebe082ed61a8e22b3662b93cfcf408"
     },
     "src/diagnostics.mjs": {
       "bytes": 47643,
@@ -292,8 +292,8 @@
       "sha256": "bf0170b2b8351d4617491907ebae5ea066bb5a8dfd770b189f59654877a23d05"
     },
     "src/pilot-log.mjs": {
-      "bytes": 11506,
-      "sha256": "fce661f5f508adda4fd3f5f89fc25b1bda4d1dc2ae1fece9a0434a7686f228c7"
+      "bytes": 11547,
+      "sha256": "6bd6ecffcd27080b471bf54c006ebab56bc693dc61bb13f900f23ac4c3d1588b"
     },
     "src/power.mjs": {
       "bytes": 462,
@@ -492,8 +492,8 @@
       "sha256": "99e4035b6407c4b7d08d0b2e54e8a4570d532e13d15b764f8afa48d6876967d5"
     },
     "test/device-list-evidence.test.mjs": {
-      "bytes": 19285,
-      "sha256": "c0260c00cfb5ec48d192d8f39e0c59cdbe369520fa7006f68bbbb0f3c47d9d0a"
+      "bytes": 20433,
+      "sha256": "abb2205d362c039a7f63b8f1a824272a5b67e2e2a031ace79252686f9749bf5f"
     },
     "test/device-liveness.test.mjs": {
       "bytes": 5192,
