@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "version": "0.3.1-s1.experimental.17",
   "publishedBase": "744e986345cab38aa1e40e692f69ee0f1acdf636",
-  "sdkCommit": "bc366bdf64781557f3b8f6854c719d0d96325fa1",
-  "sdkArchiveSha256": "72e011c7a2449e1fc87f8642b39b513dab9c34abbf87e04d6b439bb188cc1a27",
-  "sdkArchiveIntegrity": "sha512-KW2XQmT6mRsxOERHD85w+f+5L+VGu4ed3QBv686FqwNZk4j1/qm9O3lAUIC3S72sIYdc5kg16jB+jMOpfSUzgQ==",
-  "sdkBundleSha256": "8ce3280af26deb4f7d2137f9bf762622463d7bce95882dae916d9e60de7b4f11",
+  "sdkCommit": "6c32ce1802f08bade73168bef0beec9cd5614a83",
+  "sdkArchiveSha256": "3613e8bb5daadcce488ddad7df4843e5b7cfdd7909c30534f684e55ec04aa7b1",
+  "sdkArchiveIntegrity": "sha512-ZS83c1dYsOXodpMrtgCa8kB/UDnh+lbuEPSxxxAUA5PAu+zV4w+MyBpngzV2NKOjnTf6JI0LQ1tgjCTAjPdppA==",
+  "sdkBundleSha256": "b5bf8ceb39dbfea8e696b35e47b565a73fa619ba55f48dc0c636a1a19153488d",
   "files": {
     ".env.example": {
       "bytes": 4167,
@@ -25,7 +25,7 @@
     },
     "BUILD_PROVENANCE.json": {
       "bytes": 575,
-      "sha256": "6d088e585acb31e08d0689b16c1ddd36ee9807cc7b176cca17a544422b75f582"
+      "sha256": "e8ab28e0631ef92db719e14db6edad555b0e6c31e94c87645863c5708acaf363"
     },
     "CONTRIBUTING.md": {
       "bytes": 974,
@@ -141,7 +141,7 @@
     },
     "package-lock.json": {
       "bytes": 26652,
-      "sha256": "7264884276f92d0d2a773f11ee958d00777555d5343d0fbe86ac0ca97f60559b"
+      "sha256": "34252d18cea5b1a56a0d3e342957dd17ad9c7e63a192d51b1e02265fc0228d96"
     },
     "package.json": {
       "bytes": 1333,
@@ -860,8 +860,8 @@
       "sha256": "e0f7f8d17119eae3036bb066fdf44cdf49a975ce5e57a4b806f2040105b0bcfb"
     },
     "test/t9000-settings-manifest.test.mjs": {
-      "bytes": 16284,
-      "sha256": "60d84f2b98d20d4da92d3bb2af012608743205a040c90b024de1c10300ca93ec"
+      "bytes": 16674,
+      "sha256": "2a67e99a4134590cd52b948934aabcdd2dc551a35fad6f28d918d768f6e9ebf0"
     },
     "test/watchdog-evidence.test.mjs": {
       "bytes": 10330,

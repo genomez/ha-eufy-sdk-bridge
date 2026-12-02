@@ -146,6 +146,14 @@ for (const [model, type] of [
       );
     } else assert.equal(reads.find((r) => r.property === "imageFlipped")?.writable, true, "imageFlipped");
   });
+
+test("T8426 advertises preset list and preview in the projected P2P device manifest", async () => {
+  const { dev, view } = await sdkFixture("T8426", 87, "T8030");
+  const ptz = view.decodedProperties(dev).details.find(({ accessor }) => accessor === "ptz");
+  assert.ok(ptz?.undescribedActions.includes("preset.list"));
+  assert.ok(ptz.undescribedActions.includes("preset.preview"));
+});
+
 test("non-T9000 recording options remain the SDK's legacy labels", async () => {
   const { dev, view } = await sdkFixture("T8425", 47, "T8030");
   assert.deepEqual(
