@@ -58,6 +58,7 @@ const events = new Set([
   "command_late_effect_retry_skipped_already_matches",
   "command_late_effect_retry_skipped_command_degraded",
   "forced_shutdown",
+  "devices_list_retained_fallback",
   "recordings_inventory_refresh_failed",
   "server_1",
   "server_2",

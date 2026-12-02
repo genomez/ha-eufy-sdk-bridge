@@ -208,12 +208,12 @@
       "sha256": "d364d17ffd585e2d2d1c70904ebde5c9a51c48164e0d6138718a1eea7df34b76"
     },
     "src/device-list-evidence.mjs": {
-      "bytes": 7470,
-      "sha256": "034bc1159ddfa6931728c3bad4a5f7f34e451b70cdae499c07394fe0cd2b089f"
+      "bytes": 7634,
+      "sha256": "32156aa73420ba0a6a2bf80b04060b9befb84996bf3442c621d11cfb7becde70"
     },
     "src/device-view.mjs": {
-      "bytes": 28093,
-      "sha256": "429c24826372b736df0e3d5185cd241b79ebe082ed61a8e22b3662b93cfcf408"
+      "bytes": 32723,
+      "sha256": "5777b109fccfa5e2923a9c0f793170a5521a315f13c6ec73c7e66d001f651e2a"
     },
     "src/diagnostics.mjs": {
       "bytes": 47643,
@@ -292,8 +292,8 @@
       "sha256": "bf0170b2b8351d4617491907ebae5ea066bb5a8dfd770b189f59654877a23d05"
     },
     "src/pilot-log.mjs": {
-      "bytes": 11547,
-      "sha256": "6bd6ecffcd27080b471bf54c006ebab56bc693dc61bb13f900f23ac4c3d1588b"
+      "bytes": 11583,
+      "sha256": "4de82054f4ba1f0dbf8fde0b84d82441d064163f6e95e5e2281beaea8e9e0a35"
     },
     "src/power.mjs": {
       "bytes": 462,
@@ -404,8 +404,8 @@
       "sha256": "378ab378d66cf5169c93abf2f2905aa20fe78c004b2c0181c7611d954a633ce5"
     },
     "src/storage-telemetry.mjs": {
-      "bytes": 11115,
-      "sha256": "9eca2129174662d499d220f5d17344a9fdebb36f85a8ceee5539896eb000663d"
+      "bytes": 11248,
+      "sha256": "7da45baa2148759a755e96984a2281b4aa8cf6eee64e7393c57d84181208d355"
     },
     "src/stream-idle.mjs": {
       "bytes": 6128,
@@ -440,8 +440,8 @@
       "sha256": "8986f17cd215b443abfc24d4670b944ac03b0b8bbb5f2656dd6af5b530285157"
     },
     "src/ws-server.mjs": {
-      "bytes": 28558,
-      "sha256": "d5951a1177828f28cb2afb4bff52d1aab7067e29e5c4040c1be8971e0601123d"
+      "bytes": 28582,
+      "sha256": "ce8fdd3932317c990f8e9bade53b84bfe27ea19e92609ce07498ba6fc8292473"
     },
     "streams.mjs": {
       "bytes": 5520,
@@ -488,12 +488,12 @@
       "sha256": "6daeef92187e9cbded86a4dd8658ef7828179234d1b1c3e62ae369cd91d22156"
     },
     "test/device-list-evidence-wiring.test.mjs": {
-      "bytes": 9081,
-      "sha256": "99e4035b6407c4b7d08d0b2e54e8a4570d532e13d15b764f8afa48d6876967d5"
+      "bytes": 19719,
+      "sha256": "de60bf954e772536279fc86431d6051a49e3378ed5e778d507d1df646033df10"
     },
     "test/device-list-evidence.test.mjs": {
-      "bytes": 20433,
-      "sha256": "abb2205d362c039a7f63b8f1a824272a5b67e2e2a031ace79252686f9749bf5f"
+      "bytes": 24540,
+      "sha256": "96d781ef09f9c8e7eab7976f1f94a4ae377d277377502385846d65ec09bed77b"
     },
     "test/device-liveness.test.mjs": {
       "bytes": 5192,

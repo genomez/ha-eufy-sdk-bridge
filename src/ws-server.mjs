@@ -246,7 +246,8 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
           "light_confirmation_failed",
         ]);
         const code = allowed.has(error?.code) ? error.code : "light_confirmation_failed";
-        const reason = code === "light_confirmation_failed" ? "request_failed" : code.slice("light_confirmation_".length);
+        const reason =
+          code === "light_confirmation_failed" ? "request_failed" : code.slice("light_confirmation_".length);
         ctx.recordLightConfirmation?.("failed", reason);
         pilotLog(code, reason);
         return send(ws, { id: safeId, ok: false, error: "Light confirmation failed", code });
@@ -397,7 +398,7 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
 
         // ── device control (require auth — gated above) ──
         case "devices.list": {
-          const devices = await ctx.deviceList();
+          const devices = await ctx.deviceList({ host: true });
           const inventoryEvidence = ctx.getInventoryEvidence?.(devices);
           return reply({ devices, ...(inventoryEvidence ? { inventoryEvidence } : {}) });
         }

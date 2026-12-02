@@ -81,6 +81,7 @@ export function deviceListEvidence(raw) {
       capacity: oneOf(capacity),
       slowThresholdMs: oneOf(slowMs),
       completed: count,
+      retainedFallbacks: count,
       slowOrFailed: count,
       recentEvicted: count,
       slowOrFailedEvicted: count,
@@ -115,6 +116,7 @@ export function createDeviceListEvidence({ monotonicNow = () => performance.now(
     capacity,
     slowThresholdMs: slowMs,
     completed: 0,
+    retainedFallbacks: 0,
     slowOrFailed: 0,
     recentEvicted: 0,
     slowOrFailedEvicted: 0,
@@ -129,6 +131,9 @@ export function createDeviceListEvidence({ monotonicNow = () => performance.now(
   }
   return {
     getEvidence: () => deviceListEvidence(evidence),
+    retainedFallback() {
+      evidence.retainedFallbacks = increment(evidence.retainedFallbacks);
+    },
     start() {
       const start = monotonicNow();
       const sample = {

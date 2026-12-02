@@ -1,8 +1,10 @@
 import "./fixtures/no-socket-guard.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import { createDeviceView } from "../src/device-view.mjs";
 import { createState } from "../src/state.mjs";
+import { createWsServer } from "../src/ws-server.mjs";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 function deferred() {
@@ -262,4 +264,340 @@ test("failure after descriptions preserves original rejection and retains a fail
   assert.equal(sample.outcome, "failed");
   assert.equal(sample.describe.completedCount, 2);
   assert.equal(sample.describe.failedCount, 0);
+});
+
+function hostFixture(t, options) {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const state = createState();
+  state.flags.ready = true;
+  const rows = [
+    { sn: "A", stationSn: "A", model: "T9000" },
+    { sn: "B", stationSn: "A", model: "T8425", raw: { device_channel: 1 } },
+  ];
+  let scope = { epoch: 0 };
+  let snapshot;
+  function roster(devices) {
+    const generation = (snapshot?.inventoryEvidence.generation ?? 0) + 1;
+    if (snapshot && devices !== snapshot.devices) scope = { epoch: scope.epoch };
+    snapshot = {
+      devices,
+      inventoryEvidence: Object.freeze({
+        version: 1,
+        generation,
+        completedAtMs: 105 + generation,
+        quality: "complete",
+        attempted: 2,
+        failed: 0,
+        lastCompleteSuccessMs: 105 + generation,
+        rows: Object.freeze(
+          Object.fromEntries(
+            devices.map(({ sn }, index) => [
+              sn,
+              Object.freeze({ quality: "fresh", lastSuccessfulObservationMs: 100 + generation + index }),
+            ]),
+          ),
+        ),
+      }),
+    };
+    return snapshot;
+  }
+  roster(rows);
+  const calls = {
+    refresh: 0,
+    snapshots: 0,
+    models: 0,
+    freshness: 0,
+    storage: 0,
+    health: 0,
+    recordings: [],
+    recovery: [],
+  };
+  const models = new Map(
+    rows.map(({ sn, stationSn, model }) => {
+      const property = sn === "A" ? "armingMode" : "light";
+      const accessor = sn === "A" ? "guard" : "light";
+      const camera = sn === "B";
+      const dev = {
+        stationSn,
+        projectionRevision: 0,
+        value: camera ? false : 0,
+        describe: () => ({
+          sn,
+          model,
+          codec: camera ? "camera" : "station",
+          capabilities: camera ? ["camera"] : ["guard"],
+          bound: true,
+          details: [
+            {
+              capability: accessor,
+              accessor,
+              reads: [{ accessor: property, property }],
+              actions: [],
+              undescribedActions: [],
+            },
+          ],
+        }),
+        getProperties() {
+          calls.freshness++;
+          return { [property]: { value: this.value } };
+        },
+        refreshPropertiesIfStale() {
+          calls.freshness++;
+        },
+        observedPropertyParameters() {
+          return [{ property, value: this.value }];
+        },
+        getPropertyValue() {
+          return this.value;
+        },
+        [accessor]() {
+          calls.freshness++;
+          return { [property]: this.value };
+        },
+      };
+      return [sn, dev];
+    }),
+  );
+  let refresh = async () => snapshot;
+  const ctx = {
+    cfg: {},
+    dbg() {},
+    state,
+    eufy: {
+      api: { auth: { userId: "first" } },
+      getInventoryScope: () => scope,
+      async getDevicesWithInventory() {
+        calls.refresh++;
+        return refresh();
+      },
+      getInventorySnapshot() {
+        calls.snapshots++;
+        return snapshot;
+      },
+      async getDevice(sn) {
+        calls.models++;
+        return models.get(sn);
+      },
+    },
+    recordings: {
+      async syncInventory(records) {
+        calls.recordings.push(records.map(({ sn }) => sn));
+      },
+      preempt() {},
+    },
+    syncStorageTelemetryDevices() {
+      calls.storage++;
+    },
+    syncCameraHealthDevices() {
+      calls.health++;
+    },
+    maybeRecoverSession(error) {
+      calls.recovery.push(error);
+    },
+  };
+  Object.assign(ctx, createDeviceView(ctx, options), createWsServer(ctx, http.createServer()));
+  t.after(() => ctx.closeWebSocketServer());
+  const sent = [];
+  const ws = { OPEN: 1, readyState: 1, send: (frame) => sent.push(frame) };
+  return {
+    ctx,
+    calls,
+    rows,
+    roster,
+    sent,
+    models,
+    command(id, cmd = "devices.list", fields = {}) {
+      return ctx.handleMessage(ws, Buffer.from(JSON.stringify({ id, cmd, ...fields })));
+    },
+    reply(id) {
+      return sent.map((frame) => JSON.parse(frame)).find((frame) => frame.id === id);
+    },
+    waitForRoster() {
+      const gate = Promise.withResolvers();
+      refresh = () => gate.promise;
+      return gate;
+    },
+    useCurrentRoster() {
+      refresh = async () => snapshot;
+    },
+    advance(ms) {
+      now += ms;
+      t.mock.timers.tick(ms);
+    },
+    replaceEpoch() {
+      scope = { epoch: scope.epoch + 1 };
+    },
+  };
+}
+
+function fallbackEvents(t) {
+  const records = [];
+  const write = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (chunk, ...args) => {
+    if (typeof chunk === "string" && chunk.includes('"devices_list_retained_fallback"')) {
+      const { ts, ...record } = JSON.parse(chunk);
+      records.push(record);
+      return true;
+    }
+    return write(chunk, ...args);
+  });
+  return records;
+}
+
+test("websocket lists share a deadline and serve live retained state while the real roster publishes", async (t) => {
+  const f = hostFixture(t);
+  const events = fallbackEvents(t);
+  const clearTimer = t.mock.method(globalThis, "clearTimeout");
+  const baseline = await f.ctx.deviceList();
+  const evidence = f.ctx.getInventoryEvidence(baseline);
+  await f.command(1);
+  assert.equal(f.sent[0], JSON.stringify({ id: 1, ok: true, devices: baseline, inventoryEvidence: evidence }));
+  assert.equal(clearTimer.mock.callCount(), 1);
+  const before = { ...f.calls };
+  const cloud = f.waitForRoster();
+  const first = f.command(2);
+  await tick();
+  f.advance(7000);
+  const joiner = f.command(3);
+  f.advance(999);
+  await tick();
+  assert.equal(f.sent.length, 1);
+  for (const [sn, value] of [
+    ["A", 2],
+    ["B", true],
+  ]) {
+    const dev = f.models.get(sn);
+    dev.value = value;
+    dev.projectionRevision++;
+  }
+  f.advance(1);
+  await Promise.all([first, joiner]);
+  await f.command(4);
+  for (const id of [2, 3, 4]) {
+    const { devices, inventoryEvidence } = f.reply(id);
+    const rows = { A: { ...evidence.rows.A, quality: "retained" }, B: { ...evidence.rows.B, quality: "retained" } };
+    assert.deepEqual(inventoryEvidence, { ...evidence, quality: "retained", rows });
+    assert.deepEqual(
+      devices.map(({ inventoryEvidence: row }) => row),
+      Object.values(rows),
+    );
+    assert.deepEqual(
+      devices.map(({ state }) => state),
+      [{ armingMode: 2 }, { light: true }],
+    );
+    assert.deepEqual(
+      devices.map(({ decodedState }) => decodedState),
+      [{ guard: { armingMode: 2 } }, { light: { light: true } }],
+    );
+  }
+  assert.equal(f.calls.refresh, before.refresh + 1);
+  assert.equal(f.calls.snapshots, 3);
+  for (const key of ["models", "freshness", "storage", "health"]) assert.equal(f.calls[key], before[key], key);
+  assert.deepEqual(f.calls.recordings, [
+    ["A", "B"],
+    ["A", "B"],
+  ]);
+  assert.equal(f.ctx.getDeviceListEvidence().retainedFallbacks, 3);
+  assert.deepEqual(events, [{ event: "devices_list_retained_fallback" }]);
+  const oldTopology = await f.ctx.resolveMediaTopology("B");
+  assert.equal(oldTopology.station, "A");
+
+  const previousCamera = f.models.get("B");
+  f.models.set("C", { ...previousCamera, describe: () => ({ ...previousCamera.describe(), sn: "C" }) });
+  cloud.resolve(f.roster([f.rows[0], { ...f.rows[1], sn: "C" }]));
+  await tick();
+  assert.equal(f.calls.storage, before.storage + 1);
+  assert.equal(f.calls.health, before.health + 1);
+  assert.deepEqual(f.calls.recordings.at(-1), ["A", "C"]);
+  assert.throws(() => oldTopology.assertCurrent());
+  assert.equal(f.ctx.getCachedStationSn("B"), undefined);
+  assert.equal((await f.ctx.resolveMediaTopology("C")).station, "A");
+  assert.equal(f.calls.refresh, before.refresh + 1);
+  f.useCurrentRoster();
+  await f.command(5);
+  assert.deepEqual(
+    f.reply(5).devices.map(({ sn }) => sn),
+    ["A", "C"],
+  );
+  assert.equal(f.reply(5).inventoryEvidence.quality, "complete");
+  assert.equal(f.reply(5).devices[0].inventoryEvidence.quality, "fresh");
+  assert.equal(f.calls.refresh, before.refresh + 2);
+});
+
+test("clock starts with an authoritative device.state lookup and only the websocket list can fall back", async (t) => {
+  const f = hostFixture(t, { rosterWaitMs: 80 });
+  await f.ctx.deviceList();
+  const cloud = f.waitForRoster();
+  const description = f.command(1, "device.state", { sn: "B" });
+  const internal = f.ctx.deviceList();
+  await tick();
+  f.advance(81);
+  await f.command(2);
+  assert.equal(f.reply(2).inventoryEvidence.quality, "retained");
+  assert.equal(f.reply(1), undefined);
+  assert.equal(f.calls.refresh, 2);
+  assert.equal(f.calls.recordings.length, 1);
+  cloud.resolve(f.roster(f.rows));
+  await Promise.all([description, internal]);
+  assert.equal(f.reply(1).ok, true);
+  assert.ok(f.calls.recordings.length > 1);
+});
+
+for (const scenario of [
+  "cold start",
+  "account changed",
+  "SDK epoch changed",
+  "stopping",
+  "session lost",
+  "recovering",
+]) {
+  test(`websocket list waits for the real result when ${scenario}`, async (t) => {
+    const f = hostFixture(t);
+    if (scenario !== "cold start") await f.ctx.deviceList();
+    const cloud = f.waitForRoster();
+    const pending = f.command(1);
+    await tick();
+    if (scenario === "account changed") f.ctx.eufy.api.auth.userId = "second";
+    if (scenario === "SDK epoch changed") f.replaceEpoch();
+    if (scenario === "stopping") f.ctx.state.flags.stopping = true;
+    if (scenario === "session lost") f.ctx.state.flags.sessionLost = true;
+    if (scenario === "recovering") f.ctx.state.flags.recovering = true;
+    f.advance(8000);
+    await tick();
+    assert.equal(f.calls.snapshots, 0);
+    assert.equal(f.sent.length, 0);
+    cloud.resolve(f.roster(f.rows));
+    await pending;
+    assert.equal(f.reply(1).ok, !scenario.endsWith("changed"));
+  });
+}
+
+test("a background session rejection reaches recovery and the next slow list cannot mask it", async (t) => {
+  const f = hostFixture(t);
+  await f.ctx.deviceList();
+  const cloud = f.waitForRoster();
+  const pending = f.command(1);
+  await tick();
+  f.advance(8000);
+  await pending;
+  assert.equal(f.reply(1).inventoryEvidence.quality, "retained");
+
+  const error = Object.assign(new Error(), { name: "SessionExpiredError" });
+  cloud.reject(error);
+  await tick();
+  assert.deepEqual(f.calls.recovery, [error]);
+
+  const nextCloud = f.waitForRoster();
+  const next = f.command(2);
+  await tick();
+  f.advance(8000);
+  await tick();
+  assert.equal(f.calls.snapshots, 1);
+  assert.equal(f.sent.length, 1);
+  nextCloud.reject(error);
+  await next;
+  assert.equal(f.reply(2).ok, false);
+  assert.deepEqual(f.calls.recovery, [error, error]);
 });

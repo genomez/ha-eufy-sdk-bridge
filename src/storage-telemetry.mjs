@@ -127,28 +127,27 @@ export function createStorageTelemetry(
       if (!present.has(sn) && monotonic() - at >= STORAGE_INTERVAL_MS) admitted.delete(sn);
   }
 
-  /** Retain support/owner metadata only. This function never schedules or requests data. */
-  function storageTelemetryFor(record, dev) {
+  /** Project telemetry without requesting data. Cached roster replies leave owner metadata alone. */
+  function storageTelemetryFor(record, dev, { cachedOnly = false } = {}) {
     if (record?.model !== "T9000" || (record.stationSn && record.stationSn !== record.sn)) {
-      retire(record?.sn);
+      if (!cachedOnly) retire(record?.sn);
       return undefined;
     }
     let firmware;
     try {
       firmware = dev.info?.()?.firmwareVersion;
     } catch {
-      retire(record.sn);
+      if (!cachedOnly) retire(record.sn);
       return undefined;
     }
     if (firmware !== "4.4.0.4" && firmware !== "4.4.1.4") {
-      retire(record.sn);
+      if (!cachedOnly) retire(record.sn);
       return undefined;
     }
     const current = owner(record.sn);
     let entry = entries.get(record.sn);
     if (!current || current.model !== "T9000" || current.firmware !== firmware) {
-      entry?.controller?.abort();
-      entries.delete(record.sn);
+      if (!cachedOnly) retire(record.sn);
       return {
         schemaVersion: 1,
         supported: true,
@@ -163,11 +162,14 @@ export function createStorageTelemetry(
       };
     }
     if (!entry || entry.token !== current.token) {
-      entry?.controller?.abort();
-      entry = { token: current.token, reading: null };
-      entries.set(record.sn, entry);
+      if (cachedOnly) entry = undefined;
+      else {
+        entry?.controller?.abort();
+        entry = { token: current.token, reading: null };
+        entries.set(record.sn, entry);
+      }
     }
-    const reading = entry.reading;
+    const reading = entry?.reading;
     const enabled = ctx.cfg.storageTelemetry === true;
     const healthy =
       !stopped &&

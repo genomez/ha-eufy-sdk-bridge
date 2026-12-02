@@ -142,6 +142,64 @@ test("one slow cloud lookup per device stays concurrent and preserves cached lis
   );
 });
 
+test("retained replies read updated SDK models without fetching or scheduling device properties", async (t) => {
+  const { eufy, fixtures } = createStateInventoryFixture(sdk, 2);
+  t.after(() => eufy.rtc.close());
+  t.mock.getter(eufy.api, "auth", () => ({ userId: "fixture" }));
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  t.mock.method(performance, "now", () => Date.now() - 1000);
+  const models = new Map();
+  const missing = fixtures[2].device_sn;
+  const lookup = eufy.getDevice.bind(eufy);
+  const modelLookup = t.mock.method(eufy, "getDevice", async (sn, options) => {
+    if (sn === missing) throw new Error();
+    const model = await lookup(sn, options);
+    models.set(sn, model);
+    return model;
+  });
+  const ctx = { state: createState(), eufy };
+  Object.assign(ctx, createDeviceView(ctx));
+  await ctx.deviceList();
+  const baseline = eufy.getInventorySnapshot();
+  const station = models.get(fixtures[0].device_sn);
+  const camera = models.get(fixtures[1].device_sn);
+  const refresh = t.mock.fn(async () => {});
+  for (const model of [station, camera]) model.setFreshnessPolicy({ staleAfterMs: 0, refresh });
+  station.applyParams({ 1224: "63" });
+  camera.applyParams({ 1400: "0" });
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const post = eufy.api.post.bind(eufy.api);
+  const cloud = t.mock.method(eufy.api, "post", async (module, path, body) => {
+    if (path.endsWith("/get_house_list")) {
+      entered.resolve();
+      await release.promise;
+    }
+    return post(module, path, body);
+  });
+  const pending = ctx.deviceList({ host: true });
+  await entered.promise;
+  t.mock.timers.tick(8000);
+  try {
+    const rows = await pending;
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].state.armingMode, 63);
+    assert.equal(rows[0].decodedState.arming.mode, 63);
+    assert.equal(rows[1].state.light, false);
+    assert.equal(rows[1].decodedState.light.isOn, false);
+    assert.equal(cloud.mock.callCount(), 1);
+    assert.equal(modelLookup.mock.callCount(), 3);
+    assert.equal(refresh.mock.callCount(), 0);
+    const evidence = ctx.getInventoryEvidence(rows);
+    assert.equal(evidence.quality, "retained");
+    assert.equal(Object.hasOwn(evidence.rows, missing), false);
+    assert.deepEqual(eufy.getInventorySnapshot(), baseline);
+  } finally {
+    release.resolve();
+    await setImmediate();
+  }
+});
+
 test("overlapping lists with a stale roster queue one recordings inventory refresh", async () => {
   const entered = Promise.withResolvers();
   const release = Promise.withResolvers();
@@ -255,13 +313,62 @@ test("a failed follow-up recordings inventory refresh logs only a fixed event", 
   assert.deepEqual(await ctx.deviceList(), []);
   await setImmediate();
   assert.equal(refreshes, 2);
-  assert.deepEqual(logged.map(({ ts, ...record }) => record), [{ event: "recordings_inventory_refresh_failed" }]);
+  assert.deepEqual(
+    logged.map(({ ts, ...record }) => record),
+    [{ event: "recordings_inventory_refresh_failed" }],
+  );
 
   assert.deepEqual(await ctx.deviceList(), []);
   await setImmediate();
   assert.equal(refreshes, 3);
   assert.equal(logged.length, 1);
 });
+
+for (const supersededBy of ["shutdown", "account", "SDK epoch", "topology change", "newer publication"]) {
+  test(`a follow-up recordings failure is silent after ${supersededBy}`, async (t) => {
+    const write = process.stdout.write.bind(process.stdout);
+    const logged = [];
+    t.mock.method(process.stdout, "write", (chunk, ...args) => {
+      if (typeof chunk !== "string" || !chunk.includes('"recordings_inventory_refresh_failed"'))
+        return write(chunk, ...args);
+      logged.push(chunk);
+      return true;
+    });
+    let scope = { epoch: 0 };
+    let refreshes = 0;
+    const entered = Promise.withResolvers();
+    const pending = Promise.withResolvers();
+    const ctx = {
+      state: createState(),
+      eufy: {
+        api: { auth: { userId: "first" } },
+        getInventoryScope: () => scope,
+        getDevices: async () => [],
+      },
+      recordings: {
+        preempt() {},
+        async syncInventory() {
+          if (++refreshes === 1) scope = { epoch: 0 };
+          else if (refreshes === 2) {
+            entered.resolve();
+            await pending.promise;
+          }
+        },
+      },
+    };
+    Object.assign(ctx, createDeviceView(ctx));
+    await ctx.deviceList();
+    await entered.promise;
+    if (supersededBy === "shutdown") ctx.state.flags.stopping = true;
+    if (supersededBy === "account") ctx.eufy.api.auth.userId = "second";
+    if (supersededBy === "SDK epoch") scope = { epoch: 1 };
+    if (supersededBy === "topology change") scope = { epoch: 0 };
+    if (supersededBy === "newer publication") await ctx.deviceList();
+    pending.reject(new Error());
+    await setImmediate();
+    assert.deepEqual(logged, []);
+  });
+}
 
 test("RTC media and a full information response are serviced before a heavy device list finishes", async (t) => {
   const { eufy, station, session } = createStateInventoryFixture(sdk, 48);

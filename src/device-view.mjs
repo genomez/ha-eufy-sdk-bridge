@@ -20,15 +20,17 @@ import {
 } from "./cached-property-evidence.mjs";
 
 const listSliceMs = 4;
+const hostRosterWaitMs = 8000;
 // The host-facing view of a device: identity + capabilities + live property values + a stream path for
 // cameras. This is the shape the WS `devices.list` / `device.state` / `device.properties` commands and
 // the go2rtc camera registration both read, so a camera is "a device describeDevice gave a `stream`",
 // not `deviceClass === "camera"` (the SDK downgrades a camera behind a HomeBase to "other").
 
-export function createDeviceView(ctx) {
+export function createDeviceView(ctx, { rosterWaitMs = hostRosterWaitMs } = {}) {
   const { eufy } = ctx;
-  const { streaming } = ctx.state;
+  const { flags, streaming } = ctx.state;
   const retained = new Map();
+  const retainedSdkEpochs = new WeakMap();
   const resolving = new Map();
   const projections = new WeakMap();
   const inventoryByRoster = new WeakMap();
@@ -37,6 +39,8 @@ export function createDeviceView(ctx) {
   let account = eufy.api?.auth?.userId;
   let epoch = 0;
   let listing;
+  let successfulRoster;
+  let rejectedRoster;
   let mediaScope;
   let mediaGeneration;
   let listSequence = 0;
@@ -52,12 +56,7 @@ export function createDeviceView(ctx) {
   });
 
   function mediaAvailable() {
-    return (
-      typeof eufy.getInventoryScope === "function" &&
-      !ctx.state.flags.stopping &&
-      !ctx.state.flags.sessionLost &&
-      !ctx.state.flags.recovering
-    );
+    return typeof eufy.getInventoryScope === "function" && !flags.stopping && !flags.sessionLost && !flags.recovering;
   }
 
   /** Raw-roster live-view classification when the validated snapshot cannot bind a camera. */
@@ -111,6 +110,7 @@ export function createDeviceView(ctx) {
         if (entry.epoch !== epoch || entry.sdkEpoch !== eufy.getInventoryScope?.().epoch || entry.removed)
           throw new Error("Device lookup superseded");
         retained.set(sn, dev);
+        retainedSdkEpochs.set(dev, entry.sdkEpoch);
         return dev;
       })
       .finally(() => {
@@ -122,14 +122,13 @@ export function createDeviceView(ctx) {
 
   /** Share one current roster across a list operation and retire models no longer present. */
   function listDevices(observation) {
-    checkAccount();
-    const sdkEpoch = eufy.getInventoryScope?.().epoch;
-    if (listing?.epoch === epoch && listing.sdkEpoch === sdkEpoch) {
+    const generation = topologyGeneration();
+    if (listing?.generation === generation) {
       observation?.rosterSource("shared_listing");
-      return listing.promise;
+      return listing;
     }
     observation?.rosterSource("fresh_sdk");
-    const entry = { epoch, sdkEpoch };
+    const entry = { generation, started: performance.now() };
     entry.promise = Promise.resolve()
       .then(async () => {
         if (typeof eufy.getDevicesWithInventory !== "function") return eufy.getDevices();
@@ -138,21 +137,27 @@ export function createDeviceView(ctx) {
         return snapshot.devices;
       })
       .then((devices) => {
-        checkAccount();
-        if (entry.epoch !== epoch || entry.sdkEpoch !== eufy.getInventoryScope?.().epoch)
-          throw new Error("Device list superseded");
+        if (generation !== topologyGeneration()) throw new Error("Device list superseded");
         const present = new Set(devices.map((dev) => dev.sn));
         ctx.syncStorageTelemetryDevices?.(devices);
         ctx.syncCameraHealthDevices?.(devices);
         for (const sn of retained.keys()) if (!present.has(sn)) retained.delete(sn);
         for (const [sn, pending] of resolving) if (!present.has(sn)) pending.removed = true;
+        rejectedRoster = undefined;
+        const evidence = inventoryByRoster.get(devices);
+        if (evidence && evidence.quality !== "retained") successfulRoster = generation;
         return devices;
       })
+      .catch((error) => {
+        if (generation === topologyGeneration()) rejectedRoster = generation;
+        throw error;
+      })
       .finally(() => {
+        if (entry.timer) clearTimeout(entry.timer);
         if (listing === entry) listing = undefined;
       });
     listing = entry;
-    return entry.promise;
+    return entry;
   }
 
   /**
@@ -170,7 +175,7 @@ export function createDeviceView(ctx) {
   }
 
   async function describeDevice(sn) {
-    const devices = await listDevices();
+    const devices = await listDevices().promise;
     const record = devices.find((dev) => dev.sn === sn);
     if (!record) throw new Error("Device is not listed");
     return projectRecord(record, await getDevice(record.sn));
@@ -185,11 +190,13 @@ export function createDeviceView(ctx) {
     return projection;
   }
 
-  function projectRecord(record, dev) {
+  function projectRecord(record, dev, cachedOnly = false) {
     const projection = modelProjection(dev);
     const m = projection.manifest;
     const isCamera = m.capabilities.includes("camera") || m.capabilities.includes("video");
-    const storageTelemetry = ctx.storageTelemetryFor?.(record, dev);
+    const storageTelemetry = cachedOnly
+      ? ctx.storageTelemetryFor?.(record, dev, { cachedOnly })
+      : ctx.storageTelemetryFor?.(record, dev);
     const lastSeenMs = lastSeen(m.sn);
     let health;
     let connectivity;
@@ -201,20 +208,21 @@ export function createDeviceView(ctx) {
     if (isCamera) {
       try {
         connectivity = cameraHealth(eufy.cameraHealth?.(m.sn));
-        if (connectivity) ctx.recordCameraHealth?.(m.sn, connectivity);
+        if (connectivity && !cachedOnly) ctx.recordCameraHealth?.(m.sn, connectivity);
       } catch {
         // Optional cached health must not break the ordinary device snapshot.
       }
     }
     let values = projection.values;
-    if (values) dev.refreshPropertiesIfStale?.();
-    else {
+    if (values) {
+      if (!cachedOnly) dev.refreshPropertiesIfStale?.();
+    } else {
       values = {
-        state: propertyState(dev),
-        decoded: decodedReadings(dev, m),
+        state: cachedOnly ? cachedPropertyState(dev) : propertyState(dev),
+        decoded: decodedReadings(dev, m, cachedOnly),
         properties: decodedProperties(dev, m),
       };
-      projection.values = values;
+      if (!cachedOnly) projection.values = values;
     }
     const { state } = values;
     return {
@@ -280,31 +288,41 @@ export function createDeviceView(ctx) {
   /** Live property values as a flat `{ name: value }` map (reading schedules a background refresh). */
   function propertyState(dev) {
     const out = {};
-    for (const [name, pv] of Object.entries(dev.getProperties())) {
-      if (["lightScheduleConfig", "motionActivateLight", "unknown_1421", "unknown_1422"].includes(name)) continue;
-      out[name] =
-        name === "lightSchedule"
-          ? JSON.stringify(publicSchedule(pv.value))
-          : name === "motionLightEnabled" && typeof pv.value !== "boolean"
-            ? null
-            : pv.value;
-    }
+    for (const [name, { value }] of Object.entries(dev.getProperties())) addPropertyState(out, name, value);
     return out;
   }
 
+  /** Scalar readings from the live model without triggering its read-through freshness policy. */
+  function cachedPropertyState(dev) {
+    const out = {};
+    for (const { property, value } of dev.observedPropertyParameters())
+      if (value !== undefined) addPropertyState(out, property, value);
+    return out;
+  }
+
+  function addPropertyState(out, name, value) {
+    if (["lightScheduleConfig", "motionActivateLight", "unknown_1421", "unknown_1422"].includes(name)) return;
+    out[name] =
+      name === "lightSchedule"
+        ? JSON.stringify(publicSchedule(value))
+        : name === "motionLightEnabled" && typeof value !== "boolean"
+          ? null
+          : value;
+  }
+
   /** Read only the getters named by the SDK manifest; never invoke an action or setter. */
-  function decodedReadings(dev, manifest = dev.describe()) {
+  function decodedReadings(dev, manifest, cachedOnly) {
     const errors = [];
     const decodedState = Object.fromEntries(
       (manifest.details ?? []).map((cap) => {
-        const surface = dev[cap.accessor]?.();
+        const surface = cachedOnly ? undefined : dev[cap.accessor]?.();
         return [
           cap.accessor,
           Object.fromEntries(
             cap.reads.map((read) => {
               let value;
               try {
-                value = surface?.[read.accessor];
+                value = cachedOnly ? dev.getPropertyValue(read.property) : surface?.[read.accessor];
                 if (cap.accessor === "light" && read.accessor === "lightSchedule") {
                   const entries = publicSchedule(value);
                   value = entries === null ? null : JSON.stringify(entries);
@@ -588,21 +606,120 @@ export function createDeviceView(ctx) {
         )
           return;
         refresh.scope = latest;
-        return deviceList();
+        return deviceList({ followup: refresh });
       })
-      .catch(() => pilotLog("recordings_inventory_refresh_failed"))
+      .catch(() => {
+        if (flags.stopping || inventoryRefresh !== refresh) return;
+        const latest = topologyScope();
+        if (
+          refresh.scope.epoch === latest.epoch &&
+          refresh.scope.sdkScope?.epoch === latest.sdkScope?.epoch &&
+          (!refresh.capturedScope || refresh.capturedScope === latest) &&
+          (refresh.sequence ?? listSequence) >= (publishedList?.sequence ?? 0)
+        )
+          pilotLog("recordings_inventory_refresh_failed");
+      })
       .finally(() => {
         if (inventoryRefresh === refresh) inventoryRefresh = undefined;
       });
   }
 
-  async function deviceList() {
-    const sequence = ++listSequence;
+  function canUseRetainedRoster(entry) {
+    return (
+      listing === entry &&
+      mediaAvailable() &&
+      entry.generation === topologyGeneration() &&
+      entry.generation === successfulRoster &&
+      entry.generation !== rejectedRoster &&
+      !!account &&
+      typeof eufy.getInventorySnapshot === "function"
+    );
+  }
+
+  function retainedRoster(sdkEpoch) {
+    const snapshot = eufy.getInventorySnapshot();
+    const evidence = inventoryEvidence(snapshot.inventoryEvidence, snapshot.devices);
+    if (!evidence) return undefined;
+    const summaries = [];
+    const rows = [];
+    for (const record of snapshot.devices) {
+      const dev = retained.get(record.sn);
+      if (!dev || retainedSdkEpochs.get(dev) !== sdkEpoch) continue;
+      try {
+        const summary = projectRecord(record, dev, true);
+        const observedAt = evidence.rows[summary.sn]?.lastSuccessfulObservationMs ?? null;
+        summaries.push(summary);
+        rows.push([summary.sn, { quality: "retained", lastSuccessfulObservationMs: observedAt }]);
+      } catch {
+        // Keep the host's previous summary if a model cannot be projected from its cache.
+      }
+    }
+    return attachInventoryEvidence(summaries, { ...evidence, quality: "retained", rows: Object.fromEntries(rows) });
+  }
+
+  /** A websocket deadline leaves the single authoritative list running through publication. */
+  async function hostDeviceList(entry, observation) {
+    if (!entry.hostResult) {
+      entry.hostResult = completeDeviceList(entry, observation).catch((error) => {
+        if (
+          entry.fallbackLogged &&
+          error?.name === "SessionExpiredError" &&
+          entry.generation === topologyGeneration() &&
+          !flags.stopping
+        )
+          ctx.maybeRecoverSession?.(error);
+        throw error;
+      });
+      void entry.hostResult.catch(() => {});
+    }
+    if (canUseRetainedRoster(entry)) {
+      const remaining = rosterWaitMs - (performance.now() - entry.started);
+      if (remaining > 0) {
+        entry.deadline ??= new Promise((resolve) => {
+          entry.timer = setTimeout(resolve, Math.ceil(remaining));
+          entry.timer.unref?.();
+        });
+        await Promise.race([entry.promise, entry.deadline]);
+      }
+      if (canUseRetainedRoster(entry)) {
+        const summaries = retainedRoster(entry.generation.sdkEpoch);
+        if (summaries) {
+          deviceListObservations.retainedFallback();
+          if (!entry.fallbackLogged) {
+            entry.fallbackLogged = true;
+            pilotLog("devices_list_retained_fallback");
+          }
+          return summaries;
+        }
+      }
+    }
+    return entry.hostResult;
+  }
+
+  async function deviceList({ host = false, followup } = {}) {
     const observation = deviceListObservations.start();
+    const entry = listDevices(observation);
+    return host ? hostDeviceList(entry, observation) : completeDeviceList(entry, observation, followup);
+  }
+
+  function attachInventoryEvidence(summaries, evidence) {
+    if (!evidence) return summaries;
+    inventoryBySummary.set(summaries, evidence);
+    for (const summary of summaries) {
+      const row = inventoryRow(evidence.rows[summary.sn]);
+      if (row) summary.inventoryEvidence = row;
+    }
+    return summaries;
+  }
+
+  async function completeDeviceList(entry, observation, followup) {
+    const sequence = ++listSequence;
+    if (followup) followup.sequence = sequence;
     try {
-      const devices = await listDevices(observation);
+      const devices = await entry.promise;
       observation.rosterSettled();
       const capturedScope = topologyScope();
+      if (followup) followup.capturedScope = capturedScope;
       observation.beginDescriptions(devices.length);
       let projectionMs = 0;
       let nextSlice;
@@ -632,14 +749,7 @@ export function createDeviceView(ctx) {
           }
         }),
       );
-      const evidence = inventoryByRoster.get(devices);
-      if (evidence) {
-        inventoryBySummary.set(summaries, evidence);
-        for (const summary of summaries) {
-          const row = inventoryRow(evidence.rows[summary.sn]);
-          if (row) summary.inventoryEvidence = row;
-        }
-      }
+      attachInventoryEvidence(summaries, inventoryByRoster.get(devices));
       observation.descriptionsSettled();
       let currentScope = topologyScope();
       if (currentScope === capturedScope && sequence >= (publishedList?.sequence ?? 0)) {
