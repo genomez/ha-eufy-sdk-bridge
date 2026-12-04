@@ -1,3 +1,46 @@
+# S1 experimental.18 modifications
+
+Modified by genomez on 2026-12-04. Packages retained device lists, T8426 presets and T9000 live-view improvements.
+
+Changed paths since experimental.17
+
+- `BUILD_PROVENANCE.json`
+- `MODIFICATIONS.md`
+- `PUBLICATION.json`
+- `README.md`
+- `RELEASE_NOTES.md`
+- `SOURCE_MANIFEST.json`
+- `go2rtc-config.mjs`
+- `package-lock.json`
+- `package.json`
+- `src/device-list-evidence.mjs`
+- `src/device-view.mjs`
+- `src/diagnostics.mjs`
+- `src/http-routes.mjs`
+- `src/late-contrary-effects.mjs`
+- `src/media-topology.mjs`
+- `src/pilot-log.mjs`
+- `src/recordings-adapter.mjs`
+- `src/recordings.mjs`
+- `src/rtc-connection-evidence.mjs`
+- `src/storage-telemetry.mjs`
+- `src/t9000-media-diagnostics.mjs`
+- `src/ws-server.mjs`
+- `test/device-list-evidence-wiring.test.mjs`
+- `test/device-list-evidence.test.mjs`
+- `test/go2rtc-config.test.mjs`
+- `test/helpers/state-inventory-fixture.mjs`
+- `test/late-contrary-effects.test.mjs`
+- `test/liveview-timing-route.test.mjs`
+- `test/profile-state-inventory.mjs`
+- `test/rtc-connection-evidence.test.mjs`
+- `test/stream-mime.test.mjs`
+- `test/t9000-media-diagnostics.test.mjs`
+- `test/t9000-settings-manifest.test.mjs`
+- `test/webrtc-relay.test.mjs`
+
+## Earlier modifications
+
 # S1 experimental.17 modifications
 
 Modified by genomez on 2026-11-25. Projects privacy, guard, floodlight and connection evidence, and skips unchanged recording catalog writes.

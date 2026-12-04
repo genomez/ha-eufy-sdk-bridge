@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "version": "0.3.1-s1.experimental.17",
-  "publishedBase": "744e986345cab38aa1e40e692f69ee0f1acdf636",
+  "version": "0.3.1-s1.experimental.18",
+  "publishedBase": "c584f546f121618bd67a978666bd74c6afd315f0",
   "sourceCommit": "See the source archive Git commit and its packaged provenance.",
-  "sdkCommit": "0851d8153f05a656398a2abcfc4f6c36899063d1",
-  "sdkArchiveSha256": "0fc1bcde9457ed5fd3c14c397d4de095bb49a4c87cea5622352f7fce1e12c2ac",
-  "sdkArchiveIntegrity": "sha512-nqyiujaqnBRY4WmnOr7CWLFtSWGsdE9zd6Tx/IU5inTc8USx6SCN2sXRHQEkjd25G1NpRAOrusH3dexvBrjTKg==",
+  "sdkCommit": "f68f4fd376c2e410ef4d0458bc69259596eccf5a",
+  "sdkArchiveSha256": "6aa072b825ba885f9633cfb8b27b17521df76b5c9055eea16d3a74b8877a568a",
+  "sdkArchiveIntegrity": "sha512-ETFBuH0QK7TlZz7PeE/2fEzNmwcStRrGDg526VoguX3b15gvkUraGXw0k8yQdFWh1SQlerGLe5nPmzMP5bFgfA==",
   "sdkBundleSha256": "3e53811fa9d3ff9514b9b1b637860d7a9944dac0c74ed913fb508bc3a6cae96a"
 }

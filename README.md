@@ -1,6 +1,6 @@
-# S1 experimental.15
+# S1 experimental.18
 
-Pair: add-on **0.4.1-s1.experimental.15**, integration/bridge **0.3.1-s1.experimental.15**, SDK **0.2.1-s1.experimental.15**.
+Pair: add-on **0.4.1-s1.experimental.18**, integration/bridge **0.3.1-s1.experimental.18**, SDK **0.2.1-s1.experimental.18**.
 
 ## New
 - Late face names: when HomeBase recognises a face a minute or more after the person alert, that camera's Last person sensor changes from "Human" to the name, for that same detection only. An `eufy_sdk_person_identified` event is also fired for automations.
