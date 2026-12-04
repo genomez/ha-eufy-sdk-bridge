@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "version": "0.3.1-s1.experimental.18",
   "publishedBase": "c584f546f121618bd67a978666bd74c6afd315f0",
-  "sdkCommit": "f68f4fd376c2e410ef4d0458bc69259596eccf5a",
-  "sdkArchiveSha256": "6aa072b825ba885f9633cfb8b27b17521df76b5c9055eea16d3a74b8877a568a",
-  "sdkArchiveIntegrity": "sha512-ETFBuH0QK7TlZz7PeE/2fEzNmwcStRrGDg526VoguX3b15gvkUraGXw0k8yQdFWh1SQlerGLe5nPmzMP5bFgfA==",
+  "sdkCommit": "4929f74686fd4e076f9bac89de2c3a0110cf1409",
+  "sdkArchiveSha256": "688e14fdde536384dd4f337ca27384d363d69a3a0b27a87b7b5bebdd8a87af3e",
+  "sdkArchiveIntegrity": "sha512-NzjrTgzMLpFgdPKvMl7sxC1Y9xU8r3uiIBTnzPeUXvrdc1hRyZ3qwFh15C2lhcBOEUdXYlOnXxL3PRAilgyTzg==",
   "sdkBundleSha256": "3e53811fa9d3ff9514b9b1b637860d7a9944dac0c74ed913fb508bc3a6cae96a",
   "files": {
     ".env.example": {
@@ -25,7 +25,7 @@
     },
     "BUILD_PROVENANCE.json": {
       "bytes": 575,
-      "sha256": "b19cbfca69c2a0ee489c0929494ffaff60398adc64440d5cb56061725849e00e"
+      "sha256": "518c48414e39aee01d17ab976e5a5b142e96184219d5316f619fd82b78bca624"
     },
     "CONTRIBUTING.md": {
       "bytes": 974,
@@ -52,12 +52,12 @@
       "sha256": "623c78a6690059ed72022e48535048d351a3b2b5b51e5b54935408cd661d5e6f"
     },
     "README.md": {
-      "bytes": 32653,
-      "sha256": "6e8ecb3aa9c4ad8faa1def12a98976267055cea3ffec53468f0539319fad52ea"
+      "bytes": 32888,
+      "sha256": "83d23c89cc0dd2fd5b1bc86636ade417305ec198f8c8b0ca9d992f35de91eb16"
     },
     "RELEASE_NOTES.md": {
-      "bytes": 2790,
-      "sha256": "3253edb6b18a3af817cb9a75cda636566ebef36a40bac09aa191a78f1fd490e3"
+      "bytes": 3306,
+      "sha256": "e9b5130d6b1830d93a55474b99134f2ecf8e70cd59389a8e55b1a12b2901891e"
     },
     "bin/event-playback-probe-control.mjs": {
       "bytes": 9853,
@@ -141,7 +141,7 @@
     },
     "package-lock.json": {
       "bytes": 26652,
-      "sha256": "0693264b91a93ab1542a06c920b4e196e37341d4f02800be935fe5809487f9a7"
+      "sha256": "03866f44225cc06c6fe09b81b6fc5533383885615f2c693b8a5c3da548e347d1"
     },
     "package.json": {
       "bytes": 1333,

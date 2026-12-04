@@ -2,25 +2,31 @@
 
 Pair: add-on **0.4.1-s1.experimental.18**, integration/bridge **0.3.1-s1.experimental.18**, SDK **0.2.1-s1.experimental.18**.
 
-## New
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what changed in .18.
+
+## S1 experimental.15 (historical)
+
+Pair: add-on **0.4.1-s1.experimental.15**, integration/bridge **0.3.1-s1.experimental.15**, SDK **0.2.1-s1.experimental.15**.
+
+### New
 - Late face names: when HomeBase recognises a face a minute or more after the person alert, that camera's Last person sensor changes from "Human" to the name, for that same detection only. An `eufy_sdk_person_identified` event is also fired for automations.
 
-## Fixed
+### Fixed
 - Arm/disarm is confirmed by reading the mode back; a request lost during a reconnect is settled instead of reported as failed, and a contradiction is only reported after a completed read-back.
 - Floodlight correction alerts fire only when a light stays blocked from turning off, and no longer have gaps after a recovery.
 - Cameras are no longer removed when the HomeBase returns a partial device list.
 - Repeated copies of the same detection no longer trigger again.
 - Recording day folders show the correct year.
 
-## Changed
+### Changed
 - Much less recorder database traffic: attributes stay stable between updates and refresh timestamps are no longer recorded.
 - Last person sensors consistently say "Human" for unrecognised people and show more detection details.
 - Investigation diagnostics are off by default.
 
-## Upgrade
+### Upgrade
 Update the add-on and integration together, then restart Home Assistant after the add-on is running.
 
-## Known limits
+### Known limits
 Not every recognised face gets a late name: sometimes HomeBase has no matching record within 15 minutes, and when two people appear in separate recordings only one name may show. Playback is silent; multi-lens cameras show one view.
 
 ## Historical public documentation through experimental.14
