@@ -801,6 +801,66 @@ for (const lookupMs of [12_000, 14_000, 18_000]) {
   });
 }
 
+for (const hasRetainedModel of [true, false]) {
+  test(`a saved list projects an old error row with ${hasRetainedModel ? "a live model" : "no live model"}`, async (t) => {
+    const f = hostFixture(t);
+    if (hasRetainedModel) await f.ctx.getDevice("B");
+    f.setDescription((sn) => {
+      if (sn === "B") throw new Error("lookup rejected");
+      return f.models.get(sn);
+    });
+    const baseline = await f.ctx.deviceList();
+    assert.equal(baseline[1].error, "Operation failed");
+    f.models.get("B").value = true;
+    const cloud = f.waitForRoster();
+    const pending = f.command(1);
+    await tick();
+    f.advance(8000);
+    await pending;
+
+    const { devices, inventoryEvidence } = f.reply(1);
+    assert.equal(inventoryEvidence.quality, "retained");
+    assert.equal(devices[1].inventoryEvidence.quality, "retained");
+    if (hasRetainedModel) {
+      assert.equal(devices[1].error, undefined);
+      assert.deepEqual(devices[1].state, { light: true });
+    } else {
+      assert.equal(devices[1].error, baseline[1].error);
+      assert.equal(devices[1].state, undefined);
+    }
+    cloud.resolve(f.roster(f.rows));
+    await tick();
+  });
+}
+
+test("device.properties distinguishes session loss from ordinary lookup rejection", async (t) => {
+  const f = hostFixture(t);
+  await f.command(1);
+  assert.equal(f.reply(1).ok, true);
+  f.ctx.state.flags.sessionLost = true;
+  const lookups = f.calls.models;
+  await f.command(2, "device.properties", { sn: "B" });
+  assert.equal(f.reply(2).ok, false);
+  assert.equal(f.reply(2).code, "session_not_ready");
+  assert.equal(f.calls.models, lookups);
+
+  f.ctx.state.flags.sessionLost = false;
+  f.setDescription(() => {
+    throw new Error("lookup rejected");
+  });
+  await f.command(3, "device.properties", { sn: "B" });
+  assert.equal(f.reply(3).ok, false);
+  assert.equal(f.reply(3).code, undefined);
+
+  const expired = Object.assign(new Error(), { name: "SessionExpiredError" });
+  f.setDescription(() => {
+    throw expired;
+  });
+  await f.command(4, "device.properties", { sn: "B" });
+  assert.equal(f.reply(4).code, "session_not_ready");
+  assert.deepEqual(f.calls.recovery, [expired]);
+});
+
 test("a slow device.properties lookup continues after fallback and reports a late session expiry once", async (t) => {
   const f = hostFixture(t);
   await f.ctx.deviceList();

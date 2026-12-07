@@ -22,6 +22,7 @@ import {
 const listSliceMs = 4;
 const hostReplyWaitMs = 8000;
 const hostListMaxAgeMs = 120_000;
+const inventoryRefreshFailureLogMs = 60_000;
 // The host-facing view of a device: identity + capabilities + live property values + a stream path for
 // cameras. This is the shape the WS `devices.list` / `device.state` / `device.properties` commands and
 // the go2rtc camera registration both read, so a camera is "a device describeDevice gave a `stream`",
@@ -51,6 +52,7 @@ export function createDeviceView(ctx, { hostWaitMs = hostReplyWaitMs } = {}) {
   let listSequence = 0;
   let publishedList;
   let inventoryRefresh;
+  let nextInventoryRefreshFailureLog = 0;
   const topology = createMediaTopology({
     scope: topologyScope,
     generation: topologyGeneration,
@@ -631,13 +633,17 @@ export function createDeviceView(ctx, { hostWaitMs = hostReplyWaitMs } = {}) {
       .catch(() => {
         if (flags.stopping || inventoryRefresh !== refresh) return;
         const latest = topologyScope();
+        const now = performance.now();
         if (
+          now >= nextInventoryRefreshFailureLog &&
           refresh.scope.epoch === latest.epoch &&
           refresh.scope.sdkScope?.epoch === latest.sdkScope?.epoch &&
           (!refresh.capturedScope || refresh.capturedScope === latest) &&
           (refresh.sequence ?? listSequence) >= (publishedList?.sequence ?? 0)
-        )
+        ) {
+          nextInventoryRefreshFailureLog = now + inventoryRefreshFailureLogMs;
           pilotLog("recordings_inventory_refresh_failed");
+        }
       })
       .finally(() => {
         if (inventoryRefresh === refresh) inventoryRefresh = undefined;
@@ -676,7 +682,7 @@ export function createDeviceView(ctx, { hostWaitMs = hostReplyWaitMs } = {}) {
       const error = describedRoster.rows.get(record.sn);
       if (error === undefined) return undefined;
       try {
-        const summary = error ? { sn: record.sn, error } : projectRetained(record, generation);
+        const summary = projectRetained(record, generation) ?? (error ? { sn: record.sn, error } : undefined);
         if (!summary) return undefined;
         const observedAt = evidence.rows[summary.sn]?.lastSuccessfulObservationMs ?? null;
         summaries.push(summary);

@@ -360,7 +360,10 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
 
       // Everything else that isn't auth/Solix-status needs an authenticated eufy session.
       if (AUTHED_COMMANDS.has(cmd) && (!flags.ready || flags.sessionLost || ctx.authPolicy?.blocked)) {
-        return fail("not authenticated — query auth.status and complete 2FA/captcha first");
+        return fail(
+          "not authenticated — query auth.status and complete 2FA/captcha first",
+          cmd === "device.properties" ? "session_not_ready" : undefined,
+        );
       }
 
       switch (cmd) {
@@ -611,7 +614,10 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
           return fail(`unknown cmd: ${cmd}`);
       }
     } catch (e) {
-      if (e?.name === "SessionExpiredError") ctx.maybeRecoverSession(e);
+      if (e?.name === "SessionExpiredError") {
+        ctx.maybeRecoverSession(e);
+        if (cmd === "device.properties") return fail(e, "session_not_ready");
+      }
       return fail(e, commandErrorCode);
     }
   }

@@ -289,7 +289,9 @@ test("a roster change during recordings sync receives one follow-up sync", async
   assert.deepEqual(enrolled, [["first"], ["second"]]);
 });
 
-test("a failed follow-up recordings inventory refresh logs only a fixed event", async (t) => {
+test("failed follow-up recordings inventory refreshes log a fixed event at most once per minute", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
   const logged = [];
   const write = process.stdout.write.bind(process.stdout);
   t.mock.method(process.stdout, "write", (chunk, ...args) => {
@@ -307,25 +309,27 @@ test("a failed follow-up recordings inventory refresh logs only a fixed event", 
     },
     recordings: {
       async syncInventory() {
-        if (++refreshes === 1) scope = { epoch: 0 };
-        else if (refreshes === 2) throw new Error("private fixture detail");
+        if (++refreshes % 2) scope = { epoch: 0 };
+        else throw new Error("private fixture detail");
       },
     },
   };
   Object.assign(ctx, createDeviceView(ctx));
 
-  assert.deepEqual(await ctx.deviceList(), []);
-  await setImmediate();
-  assert.equal(refreshes, 2);
-  assert.deepEqual(
-    logged.map(({ ts, ...record }) => record),
-    [{ event: "recordings_inventory_refresh_failed" }],
-  );
-
-  assert.deepEqual(await ctx.deviceList(), []);
-  await setImmediate();
-  assert.equal(refreshes, 3);
-  assert.equal(logged.length, 1);
+  for (const [elapsed, expectedLogs] of [
+    [0, 1],
+    [59_999, 1],
+    [60_000, 2],
+  ]) {
+    now = elapsed;
+    assert.deepEqual(await ctx.deviceList(), []);
+    await setImmediate();
+    assert.deepEqual(
+      logged.map(({ ts, ...record }) => record),
+      Array.from({ length: expectedLogs }, () => ({ event: "recordings_inventory_refresh_failed" })),
+    );
+  }
+  assert.equal(refreshes, 6);
 });
 
 for (const supersededBy of ["shutdown", "account", "SDK epoch", "topology change", "newer publication"]) {
