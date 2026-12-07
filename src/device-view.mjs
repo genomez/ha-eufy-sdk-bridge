@@ -456,7 +456,7 @@ export function createDeviceView(ctx, { hostWaitMs = hostReplyWaitMs } = {}) {
     return {
       deviceSn: payload.deviceSn,
       property,
-      ...(value !== null ? { value } : {}),
+      ...(value !== null || property === "viewMode" ? { value } : {}),
       ...(evidence ? { evidence } : {}),
     };
   }

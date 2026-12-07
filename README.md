@@ -26,6 +26,10 @@ Pair: add-on **0.4.1-s1.experimental.15**, integration/bridge **0.3.1-s1.experim
 ### Upgrade
 Update the add-on and integration together, then restart Home Assistant after the add-on is running.
 
+## Camera settings
+
+T8425 floodlight cameras paired with HomeBase S1 offer **View Mode** in Home Assistant. Dual View delivers one 960×1080 stream picture with the wide view above the telephoto view. The Eufy app keeps displaying its last selection after a change from Home Assistant.
+
 ### Known limits
 Not every recognised face gets a late name: sometimes HomeBase has no matching record within 15 minutes, and when two people appear in separate recordings only one name may show. Playback is silent; multi-lens cameras show one view.
 

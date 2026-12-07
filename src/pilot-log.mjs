@@ -306,6 +306,7 @@ const failureEvents = new Set(
 
 /** Classify known command failures without exporting exception text or attached data. */
 export function commandFailureEvent(error) {
+  if (error?.name === "ViewModeError" && error.code === "view_mode_unconfirmed") return error.code;
   if (typeof error?.code === "string" && failureEvents.has(error.code)) return error.code;
   if (typeof error?.status === "string" && failureEvents.has(`command_${error.status}`))
     return `command_${error.status}`;

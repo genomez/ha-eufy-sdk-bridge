@@ -46,7 +46,7 @@ const params = {
   2731: JSON.stringify({ cur_mode: 0, mode_0: { quality: 3 }, mode_1: { quality: 2 } }),
   6090: "1",
 };
-export async function sdkFixture(model, deviceType, parent = "T9000") {
+export async function sdkFixture(model, deviceType, parent = "T9000", parameterValues = params) {
   const eufy = new EufyMega({
     email: "fixture@example.invalid",
     password: "fixture",
@@ -66,14 +66,15 @@ export async function sdkFixture(model, deviceType, parent = "T9000") {
       sn: "fixture-camera",
       stationSn: "fixture-station",
       model,
-      params,
+      params: parameterValues,
+      ...(6243 in parameterValues ? { deviceClass: "camera" } : {}),
       api: "mega",
       category: "eufy_security",
       raw: { parent_sn: "fixture-station", device_channel: 2, device_type: deviceType },
     },
   ];
   eufy.mega.getDeviceParamList = async () => ({
-    params: Object.entries(params).map(([param_type, param_value]) => ({
+    params: Object.entries(parameterValues).map(([param_type, param_value]) => ({
       param_type: Number(param_type),
       param_value,
     })),
@@ -82,6 +83,87 @@ export async function sdkFixture(model, deviceType, parent = "T9000") {
   const view = createDeviceView({ eufy, state: createState() });
   const dev = await view.getDevice("fixture-camera");
   return { eufy, dev, view };
+}
+
+for (const [model, type, parent] of [
+  ["T8425", 47, "T9000"],
+  ["T8416", 104, "T9000"],
+  ["T8214", 94, "T9000"],
+  ["T8426", 45, "T9000"],
+  ["T8425", 47, "T8030"],
+]) {
+  test(`View Mode manifest and normal set path for ${model} on ${parent}`, async () => {
+    const { eufy, dev, view } = await sdkFixture(model, type, parent, { ...params, 6243: "0" });
+    const output = [];
+    const state = createState();
+    state.flags.ready = true;
+    const socket = { OPEN: 1, readyState: 1, send: (raw) => output.push(JSON.parse(raw)) };
+    const server = createWsServer(
+      {
+        eufy,
+        state,
+        cfg: {},
+        dbg() {},
+        authStatus: () => ({ state: "ok" }),
+        getDevice: view.getDevice,
+        propertySpecs: view.propertySpecs,
+        decodedProperties: view.decodedProperties,
+      },
+      http.createServer(),
+    );
+    const request = async (cmd, args = {}) => {
+      await server.handleMessage(socket, Buffer.from(JSON.stringify({ id: 1, cmd, sn: dev.sn, ...args })));
+      return output.at(-1);
+    };
+    try {
+      const reply = await request("device.properties");
+      assert.equal(reply.ok, true);
+      const spec = reply.properties.find(({ name }) => name === "viewMode");
+      let sent = 0;
+      let report = 12;
+      let missingAck = false;
+      eufy.rtc.dispatchCommandWithReceipt = async (_target, command, options) => {
+        sent++;
+        assert.equal(command.cmd, 6243);
+        assert.equal(command.channel, 2);
+        assert.equal(command.payload.video_type, 12);
+        options.onSent(Date.now());
+        if (missingAck) throw new Error("RTC command ACK timed out; outcome unknown");
+        const frame = {
+          commandId: 1103,
+          channel: 255,
+          segment: 0,
+          isResponse: 0,
+          linkType: 3,
+          data: { params: [{ channel: 2, param_type: 6243, param_value: report }] },
+        };
+        eufy.onRtcFrame("fixture-station", frame, { readGeneration: 1 });
+        options.onInformation({ frame, notificationCorrelation: "temporal-only" });
+        return { status: "acknowledged", sendAttempted: true, effect: "unconfirmed" };
+      };
+      const write = (value) => request("device.set", { name: "viewMode", value });
+      if (model !== "T8425" || parent !== "T9000") {
+        assert.equal(spec, undefined);
+        assert.equal((await write(12)).ok, false);
+        assert.equal(sent, 0);
+        return;
+      }
+      assert.equal(spec.writable, true);
+      assert.deepEqual(spec.enumValues, { 0: "Single View", 12: "Dual View" });
+      assert.equal((await write(12)).ok, true);
+      assert.equal(view.propertyEvent({ deviceSn: dev.sn, property: "viewMode", value: 12 }).value, 12);
+      report = 7;
+      assert.deepEqual(await write(12), { id: 1, ok: false, error: "Operation failed", code: "view_mode_unconfirmed" });
+      assert.equal(view.propertyEvent({ deviceSn: dev.sn, property: "viewMode" }).value, null);
+      assert.equal((await view.describeDevice(dev.sn)).state.viewMode, undefined);
+      missingAck = true;
+      assert.equal((await write(12)).code, "command_ack_timeout");
+      assert.equal(sent, 3);
+    } finally {
+      await server.closeWebSocketServer();
+      await eufy.disconnect();
+    }
+  });
 }
 
 for (const [model, type] of [
