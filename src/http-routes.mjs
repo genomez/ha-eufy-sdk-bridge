@@ -25,6 +25,58 @@ function json(res, code, body) {
   res.end(s);
 }
 
+function isViewModeLoopback(address) {
+  return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(address);
+}
+
+async function viewModeObservation(req, res, url, eufy) {
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (
+    !isViewModeLoopback(req.socket?.remoteAddress) ||
+    (host !== "localhost" && !isViewModeLoopback(host)) ||
+    !req.url.startsWith("/experimental/view-mode") ||
+    url.username || url.password ||
+    (req.method === "POST" && req.headers.origin !== undefined)
+  ) return json(res, 403, { error: "View Mode observation requires a local caller" });
+
+  const route = /^\/experimental\/view-mode\/([A-Za-z0-9_-]{1,64})(\/read)?$/.exec(url.pathname);
+  if (!route) return json(res, 404, { error: "Unknown View Mode route" });
+  const [, camera, read] = route;
+  const method = read ? "POST" : "GET";
+  if (req.method !== method) {
+    res.setHeader("Allow", method);
+    return json(res, 405, { error: "Unsupported View Mode method" });
+  }
+  if (url.search) return json(res, 400, { error: "Unexpected query parameters" });
+
+  res.setHeader("Cache-Control", "no-store");
+  const sample = (row) => row ? {
+    value: row.value,
+    source: row.source,
+    receivedAtMs: row.receivedAtMs,
+    producerTimeMs: row.producerTimeMs,
+  } : null;
+  try {
+    if (read) {
+      const { readBack, notificationCorrelation } = await eufy.readViewModeObservation(camera);
+      console.log("[bridge] View Mode observation read completed");
+      return json(res, 200, { readBack: sample(readBack), notificationCorrelation });
+    }
+    const { current, recent } = eufy.getViewModeObservation(camera);
+    return json(res, 200, { current: sample(current), recent: recent.map(sample) });
+  } catch (error) {
+    if (error?.name === "ViewModeObservationError") {
+      switch (error.reason) {
+        case "unknown_camera": return json(res, 404, { error: "Unknown camera" });
+        case "unsupported_target": return json(res, 409, { error: "View Mode requires a supported T9000 camera channel" });
+        case "station_busy": return json(res, 409, { error: "A View Mode read is pending for this station" });
+      }
+    }
+    console.log("[bridge] View Mode observation failed");
+    return json(res, 502, { error: "View Mode observation failed" });
+  }
+}
+
 // go2rtc's HTTP API (the fixed `:1984` the generated go2rtc.yaml listens on). Used only to answer
 // "who is pulling this stream?": the bridge's `/stream` is always pulled by go2rtc's OWN ffmpeg, so the
 // bridge alone can't see the human behind it — go2rtc can (it tracks each WebRTC/RTSP/HLS consumer).
@@ -271,6 +323,8 @@ export function createHttpHandler(ctx) {
         error: "not authenticated",
         auth: ctx.authStatus(),
       });
+
+    if (kind === "experimental" && sn === "view-mode") return viewModeObservation(req, res, url, eufy);
 
     // Live-view timing A/B aid, loopback only: GET /liveview-timing lists the configured variants;
     // POST /liveview-timing/<sn>?variant=<name> swaps that camera's go2rtc source in memory (no YAML
