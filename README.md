@@ -30,6 +30,8 @@ Update the add-on and integration together, then restart Home Assistant after th
 
 T8425 floodlight cameras paired with HomeBase S1 offer **View Mode** in Home Assistant. Dual View delivers one 960×1080 stream picture with the wide view above the telephoto view. The Eufy app keeps displaying its last selection after a change from Home Assistant.
 
+Snapshots and live streams may be unavailable for a few minutes while the camera changes modes. In one test, snapshots returned after about 2½ minutes following a Home Assistant change and about 16 seconds following an app change.
+
 ### Known limits
 Not every recognised face gets a late name: sometimes HomeBase has no matching record within 15 minutes, and when two people appear in separate recordings only one name may show. Playback is silent; multi-lens cameras show one view.
 
