@@ -85,15 +85,18 @@ export async function sdkFixture(model, deviceType, parent = "T9000", parameterV
   return { eufy, dev, view };
 }
 
-for (const [model, type, parent] of [
-  ["T8425", 47, "T9000"],
-  ["T8416", 104, "T9000"],
-  ["T8214", 94, "T9000"],
+const dualView = { 0: "Single View", 12: "Dual View" };
+const watchView = { 2: "PiP top-left", 3: "PiP top-right", 4: "PiP bottom-left", 5: "PiP bottom-right", 12: "Stacked" };
+
+for (const [model, type, parent, options] of [
+  ["T8425", 47, "T9000", dualView],
+  ["T8416", 104, "T9000", dualView],
+  ["T8214", 94, "T9000", watchView],
   ["T8426", 45, "T9000"],
   ["T8425", 47, "T8030"],
 ]) {
   test(`View Mode manifest and normal set path for ${model} on ${parent}`, async () => {
-    const { eufy, dev, view } = await sdkFixture(model, type, parent, { ...params, 6243: "0" });
+    const { eufy, dev, view } = await sdkFixture(model, type, parent, { ...params, 6243: model === "T8214" ? "2" : "0" });
     const output = [];
     const state = createState();
     state.flags.ready = true;
@@ -120,13 +123,14 @@ for (const [model, type, parent] of [
       assert.equal(reply.ok, true);
       const spec = reply.properties.find(({ name }) => name === "viewMode");
       let sent = 0;
-      let report = 12;
+      let requested;
+      let report;
       let missingAck = false;
       eufy.rtc.dispatchCommandWithReceipt = async (_target, command, options) => {
         sent++;
         assert.equal(command.cmd, 6243);
         assert.equal(command.channel, 2);
-        assert.equal(command.payload.video_type, 12);
+        assert.equal(command.payload.video_type, requested);
         options.onSent(Date.now());
         if (missingAck) throw new Error("RTC command ACK timed out; outcome unknown");
         const frame = {
@@ -141,24 +145,33 @@ for (const [model, type, parent] of [
         options.onInformation({ frame, notificationCorrelation: "temporal-only" });
         return { status: "acknowledged", sendAttempted: true, effect: "unconfirmed" };
       };
-      const write = (value) => request("device.set", { name: "viewMode", value });
-      if (model !== "T8425" || parent !== "T9000") {
+      const write = (value) => {
+        requested = value;
+        return request("device.set", { name: "viewMode", value });
+      };
+      if (!options) {
         assert.equal(spec, undefined);
         assert.equal((await write(12)).ok, false);
         assert.equal(sent, 0);
         return;
       }
       assert.equal(spec.writable, true);
-      assert.deepEqual(spec.enumValues, { 0: "Single View", 12: "Dual View" });
-      assert.equal((await write(12)).ok, true);
-      assert.equal(view.propertyEvent({ deviceSn: dev.sn, property: "viewMode", value: 12 }).value, 12);
+      assert.deepEqual(spec.enumValues, options);
+      assert.equal((await write(model === "T8214" ? 0 : 2)).ok, false);
+      assert.equal(sent, 0);
+      for (const value of Object.keys(options).map(Number)) {
+        report = value;
+        assert.equal((await write(value)).ok, true);
+        assert.equal((await view.describeDevice(dev.sn)).state.viewMode, value);
+        assert.equal(view.propertyEvent({ deviceSn: dev.sn, property: "viewMode", value }).value, value);
+      }
       report = 7;
       assert.deepEqual(await write(12), { id: 1, ok: false, error: "Operation failed", code: "view_mode_unconfirmed" });
       assert.equal(view.propertyEvent({ deviceSn: dev.sn, property: "viewMode" }).value, null);
       assert.equal((await view.describeDevice(dev.sn)).state.viewMode, undefined);
       missingAck = true;
       assert.equal((await write(12)).code, "command_ack_timeout");
-      assert.equal(sent, 3);
+      assert.equal(sent, Object.keys(options).length + 2);
     } finally {
       await server.closeWebSocketServer();
       await eufy.disconnect();

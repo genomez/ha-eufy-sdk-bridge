@@ -15,7 +15,7 @@ function fixture(overrides = {}) {
     getViewModeObservation(target) {
       calls.push(["get", target]);
       const internal = { ...row, internal: "private detail" };
-      return { current: internal, recent: [internal] };
+      return { current: internal, recent: [internal], nonNumericCount: 1 };
     },
     async readViewModeObservation(target) {
       calls.push(["read", target]);
@@ -49,12 +49,25 @@ test("serves only raw values, sources and times and runs one explicit read", asy
   const snapshot = await call("GET");
   assert.equal(snapshot.status, 200);
   assert.equal(snapshot.headers["Cache-Control"], "no-store");
-  assert.deepEqual(snapshot.body, { current: row, recent: [row] });
+  assert.deepEqual(snapshot.body, { current: row, recent: [row], nonNumericCount: 1 });
   const read = await call("POST", `${route}/read`);
   assert.equal(read.status, 200);
   assert.equal(read.headers["Cache-Control"], "no-store");
   assert.deepEqual(read.body, { readBack: row, notificationCorrelation: "temporal-only" });
   assert.deepEqual(calls, [["get", camera], ["read", camera]]);
+});
+
+test("reports why a station read has no numeric result", async () => {
+  for (const reason of ["missing", "inconsistent", "non_numeric"]) {
+    const { call } = fixture({
+      readViewModeObservation: async () => ({
+        readBack: null, readBackReason: reason, notificationCorrelation: "temporal-only", internal: "private detail",
+      }),
+    });
+    const { status, body } = await call("POST", `${route}/read`);
+    assert.equal(status, 200);
+    assert.deepEqual(body, { readBack: null, readBackReason: reason, notificationCorrelation: "temporal-only" });
+  }
 });
 
 test("rejects nonlocal peers, hosts, browser POSTs, and requests before authentication", async () => {

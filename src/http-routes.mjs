@@ -58,12 +58,16 @@ async function viewModeObservation(req, res, url, eufy) {
   } : null;
   try {
     if (read) {
-      const { readBack, notificationCorrelation } = await eufy.readViewModeObservation(camera);
+      const { readBack, readBackReason, notificationCorrelation } = await eufy.readViewModeObservation(camera);
       console.log("[bridge] View Mode observation read completed");
-      return json(res, 200, { readBack: sample(readBack), notificationCorrelation });
+      return json(res, 200, {
+        readBack: sample(readBack),
+        ...(!readBack && { readBackReason }),
+        notificationCorrelation,
+      });
     }
-    const { current, recent } = eufy.getViewModeObservation(camera);
-    return json(res, 200, { current: sample(current), recent: recent.map(sample) });
+    const { current, recent, nonNumericCount } = eufy.getViewModeObservation(camera);
+    return json(res, 200, { current: sample(current), recent: recent.map(sample), nonNumericCount });
   } catch (error) {
     if (error?.name === "ViewModeObservationError") {
       switch (error.reason) {
