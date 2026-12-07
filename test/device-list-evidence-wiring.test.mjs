@@ -859,6 +859,14 @@ test("device.properties distinguishes session loss from ordinary lookup rejectio
   await f.command(4, "device.properties", { sn: "B" });
   assert.equal(f.reply(4).code, "session_not_ready");
   assert.deepEqual(f.calls.recovery, [expired]);
+
+  f.setDescription(() => {
+    f.ctx.state.flags.sessionLost = true;
+    throw new Error("Device lookup superseded");
+  });
+  await f.command(5, "device.properties", { sn: "B" });
+  assert.equal(f.reply(5).ok, false);
+  assert.equal(f.reply(5).code, "session_not_ready");
 });
 
 test("a slow device.properties lookup continues after fallback and reports a late session expiry once", async (t) => {

@@ -682,7 +682,14 @@ export function createDeviceView(ctx, { hostWaitMs = hostReplyWaitMs } = {}) {
       const error = describedRoster.rows.get(record.sn);
       if (error === undefined) return undefined;
       try {
-        const summary = projectRetained(record, generation) ?? (error ? { sn: record.sn, error } : undefined);
+        let summary;
+        try {
+          summary = projectRetained(record, generation);
+        } catch (projectionError) {
+          // Keep serving the saved error row when the live projection fails.
+          if (!error) throw projectionError;
+        }
+        summary ??= error ? { sn: record.sn, error } : undefined;
         if (!summary) return undefined;
         const observedAt = evidence.rows[summary.sn]?.lastSuccessfulObservationMs ?? null;
         summaries.push(summary);

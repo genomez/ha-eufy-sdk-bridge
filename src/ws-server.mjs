@@ -618,6 +618,9 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
         ctx.maybeRecoverSession(e);
         if (cmd === "device.properties") return fail(e, "session_not_ready");
       }
+      // A lookup superseded by a session reset fails without SessionExpiredError; report it as session loss.
+      if (cmd === "device.properties" && (!flags.ready || flags.sessionLost || ctx.authPolicy?.blocked))
+        return fail(e, "session_not_ready");
       return fail(e, commandErrorCode);
     }
   }
