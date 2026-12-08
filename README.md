@@ -2,11 +2,11 @@
 
 Pair: add-on **0.4.1-s1.experimental.19**, integration/bridge **0.3.1-s1.experimental.19**, SDK **0.2.1-s1.experimental.19**.
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what changed in .18.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what changed in .19.
 
 ## Camera view modes
 
-On a T9000 HomeBase S1, View Mode offers Single View and Dual View on T8425 and T8416, and Stacked and four picture-in-picture positions on T8214. See the [release notes](RELEASE_NOTES.md) for live-view behavior and the Eufy app display.
+On a T9000 HomeBase S1, View Mode offers Single View and Dual View on T8425 and T8416, and Stacked and four picture-in-picture positions on T8214. See the [release notes](RELEASE_NOTES.md) for camera behavior and rollback instructions.
 
 ## S1 experimental.15 (historical)
 
