@@ -1,3 +1,28 @@
+# S1 experimental.19 modifications
+
+Modified by genomez on 2026-12-08. Adds View Mode settings and local observations, improves retained device lists, and reports recordings refresh errors.
+
+Changed paths since experimental.18
+
+- `BUILD_PROVENANCE.json`
+- `MODIFICATIONS.md`
+- `PUBLICATION.json`
+- `README.md`
+- `RELEASE_NOTES.md`
+- `SOURCE_MANIFEST.json`
+- `package-lock.json`
+- `package.json`
+- `src/device-view.mjs`
+- `src/http-routes.mjs`
+- `src/pilot-log.mjs`
+- `src/ws-server.mjs`
+- `test/device-list-evidence-wiring.test.mjs`
+- `test/device-list-evidence.test.mjs`
+- `test/t9000-settings-manifest.test.mjs`
+- `test/view-mode-observation.test.mjs`
+
+## Earlier modifications
+
 # S1 experimental.18 modifications
 
 Modified by genomez on 2026-12-04. Packages retained device lists, T8426 presets and T9000 live-view improvements.

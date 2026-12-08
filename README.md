@@ -1,8 +1,12 @@
-# S1 experimental.18
+# S1 experimental.19
 
-Pair: add-on **0.4.1-s1.experimental.18**, integration/bridge **0.3.1-s1.experimental.18**, SDK **0.2.1-s1.experimental.18**.
+Pair: add-on **0.4.1-s1.experimental.19**, integration/bridge **0.3.1-s1.experimental.19**, SDK **0.2.1-s1.experimental.19**.
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what changed in .18.
+
+## Camera view modes
+
+On a T9000 HomeBase S1, View Mode offers Single View and Dual View on T8425 and T8416, and Stacked and four picture-in-picture positions on T8214. See the [release notes](RELEASE_NOTES.md) for live-view behavior and the Eufy app display.
 
 ## S1 experimental.15 (historical)
 
@@ -25,12 +29,6 @@ Pair: add-on **0.4.1-s1.experimental.15**, integration/bridge **0.3.1-s1.experim
 
 ### Upgrade
 Update the add-on and integration together, then restart Home Assistant after the add-on is running.
-
-## Camera settings
-
-T8425 floodlight cameras paired with HomeBase S1 offer **View Mode** in Home Assistant. Dual View delivers one 960×1080 stream picture with the wide view above the telephoto view. The Eufy app keeps displaying its last selection after a change from Home Assistant.
-
-Snapshots and live streams may be unavailable for a few minutes while the camera changes modes. In one test, snapshots returned after about 2½ minutes following a Home Assistant change and about 16 seconds following an app change.
 
 ### Known limits
 Not every recognised face gets a late name: sometimes HomeBase has no matching record within 15 minutes, and when two people appear in separate recordings only one name may show. Playback is silent; multi-lens cameras show one view.
