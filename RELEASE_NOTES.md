@@ -32,7 +32,7 @@ Before rolling back to .18, use Home Assistant to set **Single View** or restore
 
 ## Diagnostics
 
-The bridge has a loopback-only View Mode observation route for the supported cameras. It shows the current camera-reported mode, recent numeric observations and the reason when no mode is available. A separate local read requests fresh station information.
+The bridge has a loopback-only View Mode observation route for the supported cameras. It shows the current camera-reported mode, recent numeric observations and the reason when no mode is available. A separate local read requests fresh station information. For cloud View Mode rows, the observation route's `current` can show a later untimed row while the select keeps the newest timed value.
 
 ## Known limits
 

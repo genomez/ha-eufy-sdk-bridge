@@ -348,6 +348,34 @@ test("aborted topology lookup never connects and does not release another feed",
   } finally { f.stop(); }
 });
 
+test("an HTTP viewer closing during capability lookup cannot start live video", async () => {
+  const f = fixture(), entered = deferred(), blocked = deferred();
+  const req = request("A"), res = response();
+  const lookup = f.ctx.eufy.getDevice;
+  f.ctx.eufy.getDevice = async (sn) => {
+    if (sn === "A") {
+      entered.resolve();
+      await blocked.promise;
+    }
+    return lookup(sn);
+  };
+  try {
+    const pending = f.handler(req, res);
+    await entered.promise;
+    req.emit("aborted");
+    assert.equal(res.writableEnded, true);
+    blocked.resolve();
+    await pending;
+    assert.equal(f.calls.opens, 0);
+    assert.equal(f.ctx.state.activeStreams.size, 0);
+    const next = await f.relay.acquireFeed("B");
+    next.finish();
+  } finally {
+    res.destroy();
+    f.stop();
+  }
+});
+
 test("roster change during station-release wait rejects stale admission without connecting", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const f = fixture();
