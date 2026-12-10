@@ -263,3 +263,12 @@ test("retired test override cannot supersede the live file", async (t) => {
   assert.equal(h.manager.playbackModelPolicy().source, "file");
   assert.equal(Object.hasOwn(h.manager.diagnostics().background, "testPlaybackModels"), false);
 });
+
+test("a directory in place of the models file is rejected as invalid_file, not linked", async (t) => {
+  const root = await temporary(t);
+  fs.mkdirSync(file(root), { recursive: true });
+  const p = readPlaybackModels(root, { models: [], source: "env" });
+  assert.equal(p.rejection, "invalid_file");
+  assert.equal(p.source, "env");
+  assert.deepEqual(p.models, []);
+});

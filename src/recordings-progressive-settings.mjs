@@ -10,8 +10,10 @@ const reject = (category) => {
 const identity = (a, b) => a.dev === b.dev && a.ino === b.ino;
 const unchanged = (a, b) => identity(a, b) && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
 function regular(stat) {
-  if (stat.isSymbolicLink?.() || stat.nlink !== 1) reject("linked");
+  if (stat.isSymbolicLink?.()) reject("linked");
+  // Check the type before the link count: a directory has nlink >= 2 on Linux.
   if (!stat.isFile()) reject("invalid_file");
+  if (stat.nlink !== 1) reject("linked");
   if (stat.size > MAX_BYTES) reject("oversized");
 }
 function valid(v) {

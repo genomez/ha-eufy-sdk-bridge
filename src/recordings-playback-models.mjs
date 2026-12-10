@@ -43,8 +43,10 @@ export function playbackModelDefaults(env) {
 const unchanged = (a, b) =>
   a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
 function regular(stat) {
-  if (stat.isSymbolicLink?.() || stat.nlink !== 1) reject("linked");
+  if (stat.isSymbolicLink?.()) reject("linked");
+  // Check the type before the link count: a directory has nlink >= 2 on Linux.
   if (!stat.isFile()) reject("invalid_file");
+  if (stat.nlink !== 1) reject("linked");
 }
 function parse(bytes) {
   let value;
