@@ -92,6 +92,11 @@ export function wireDeviceEvents(ctx, now = Date.now) {
       return;
     ctx.broadcast({ event: "deviceMetadata", deviceSn: raw.deviceSn, firmwareVersion: value });
   });
+  on("lensZoomChanged", (raw) => {
+    if (typeof raw?.deviceSn !== "string" || !raw.deviceSn || raw.deviceSn.length > 128) return;
+    const level = [1, 2, 3].includes(raw.level) ? raw.level : null;
+    ctx.broadcast({ event: "lensZoomChanged", deviceSn: raw.deviceSn, level });
+  });
   on("commandHealth", (raw) => {
     const health = commandHealthEvent(raw);
     if (health) ctx.broadcast({ event: "commandHealth", ...health });

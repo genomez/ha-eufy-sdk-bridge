@@ -500,8 +500,39 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
           // `{ sn, action, args? }`; args is the positional argument list. Only capability-surface
           // methods are reachable — the same controls the SDK intends a caller to invoke.
           const action = String(msg.action ?? "");
+          if (
+            action === "lensZoom" &&
+            (!Array.isArray(msg.args) || msg.args.length !== 1 || ![1, 2, 3].includes(msg.args[0]))
+          )
+            return fail("Invalid zoom level", "command_rejected");
           const args = Array.isArray(msg.args) ? msg.args : [];
           const dev = await (ctx.getDevice?.(msg.sn) ?? eufy.getDevice(msg.sn));
+          if (action === "lensZoom") {
+            const topology = eufy.getCachedDeviceContext?.(dev);
+            const conflicts = eufy.getInventoryConflicts?.() ?? [];
+            const ptz = dev.ptz?.();
+            if (
+              dev.sn !== msg.sn ||
+              dev.model?.toUpperCase() !== "T8425" ||
+              topology?.parentLink !== "consistent" ||
+              topology.rtcMedia !== true ||
+              conflicts.includes(dev.sn) ||
+              conflicts.includes(dev.stationSn) ||
+              typeof ptz?.zoom !== "function"
+            )
+              return fail("Lens zoom is unavailable", "command_unsupported");
+            const [level] = args;
+            const epoch = eufy.getInventoryScope?.().epoch;
+            try {
+              await ptz.zoom(level, undefined, { requireAcknowledgement: true });
+            } catch (error) {
+              commandErrorCode = commandFailureEvent(error);
+              throw error;
+            }
+            if (flags.ready && !flags.sessionLost && !flags.stopping && epoch === eufy.getInventoryScope?.().epoch)
+              broadcast({ event: "lensZoomChanged", deviceSn: dev.sn, level });
+            return reply({ result: null });
+          }
           // Capability surfaces that expose actions. Add more accessors here as needed.
           const surfaces = [dev.smartLight?.(), dev.camera?.(), dev.lock?.(), dev.siren?.(), dev.ptz?.()].filter(
             Boolean,
