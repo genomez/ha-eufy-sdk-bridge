@@ -13,11 +13,14 @@ const stationSn = "fixture-station";
 function fixture(t, { model = "T8425", rtcMedia = true, conflicts = [], failure } = {}) {
   const calls = [];
   const messages = [];
+  const telemetry = [];
+  const debug = [];
   let lookups = 0;
   const ctx = {
     cfg: {},
     state: createState(),
-    dbg() {},
+    dbg: (message) => debug.push(message),
+    recordCommand: (outcome, _error, metadata) => telemetry.push({ outcome, metadata }),
     eufy: {
       async getDevice() {
         lookups++;
@@ -58,7 +61,7 @@ function fixture(t, { model = "T8425", rtcMedia = true, conflicts = [], failure 
         }),
       ),
     );
-  return { calls, messages, select, lookups: () => lookups };
+  return { calls, messages, select, telemetry, debug, lookups: () => lookups };
 }
 
 test("normal WS action sends once per level without a running stream and publishes ACK state", async (t) => {
@@ -75,6 +78,14 @@ test("normal WS action sends once per level without a running stream and publish
       { id: 1, ok: true, result: null },
     ]),
   );
+  assert.deepEqual(
+    f.telemetry.map(({ outcome }) => outcome),
+    Array(3).fill(["started", "completed"]).flat(),
+  );
+  assert.deepEqual(
+    f.debug,
+    Array(3).fill(["device.action lensZoom started", "device.action lensZoom completed"]).flat(),
+  );
 });
 
 test("zoom validates exact integer choices and rejects unsupported model or topology", async (t) => {
@@ -85,6 +96,7 @@ test("zoom validates exact integer choices and rejects unsupported model or topo
       assert.equal(f.messages.pop().code, "command_rejected");
     }
     assert.equal(f.lookups(), 0);
+      assert.deepEqual(f.telemetry, []);
   });
   for (const [label, options] of Object.entries({
     sibling: { model: "T8416" },
@@ -111,6 +123,13 @@ test("rejection and timeout each surface once without publishing ACK state", asy
       await f.select([3]);
       assert.equal(f.calls.length, 1);
       assert.deepEqual(f.messages, [{ id: 1, ok: false, code, error: "Operation failed" }]);
+      assert.deepEqual(
+        f.telemetry.map(({ outcome }) => outcome),
+        ["started", "failed"],
+      );
+      const { elapsedMs } = f.telemetry[1].metadata;
+      assert.ok(Number.isSafeInteger(elapsedMs) && elapsedMs >= 0);
+      assert.deepEqual(f.telemetry[1].metadata, { elapsedMs });
     });
   }
 });

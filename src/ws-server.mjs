@@ -523,12 +523,22 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
               return fail("Lens zoom is unavailable", "command_unsupported");
             const [level] = args;
             const epoch = eufy.getInventoryScope?.().epoch;
+            const t0 = Date.now();
+            pilotLog("command_started");
+            ctx.recordCommand?.("started");
+            dbg("device.action lensZoom started");
             try {
               await ptz.zoom(level, undefined, { requireAcknowledgement: true });
             } catch (error) {
+              pilotLog("ws_server_3");
               commandErrorCode = commandFailureEvent(error);
+              ctx.recordCommand?.("failed", error, { elapsedMs: Math.max(0, Date.now() - t0) });
+              pilotLog(commandErrorCode);
               throw error;
             }
+            pilotLog("command_completed");
+            ctx.recordCommand?.("completed");
+            dbg("device.action lensZoom completed");
             if (flags.ready && !flags.sessionLost && !flags.stopping && epoch === eufy.getInventoryScope?.().epoch)
               broadcast({ event: "lensZoomChanged", deviceSn: dev.sn, level });
             return reply({ result: null });
