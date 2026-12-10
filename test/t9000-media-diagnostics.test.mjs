@@ -60,6 +60,23 @@ test("keyframe counters distinguish media surfaces and detach their diagnostics 
   assert.equal(diagnostics.diagnostics(false).mediaFailures.streamFeed.keyframe_source_ended, 1);
 });
 
+test("thumbnail diagnostics expose only the recognized v1 owner counters", () => {
+  const diagnostics = createDiagnostics({
+    state: createState(),
+    eufy: {
+      getThumbnailDiagnostics: () => ({
+        enabled: true,
+        counters: { v1_owner_camera: 2, v1_owner_parent: 1, v1_owner_mismatch: 0, v1_owner_other: 4 },
+      }),
+    },
+  });
+  const { counters } = diagnostics.diagnostics(false).thumbnailPipeline.sdk;
+  assert.equal(counters.v1_owner_camera, 2);
+  assert.equal(counters.v1_owner_parent, 1);
+  assert.equal(counters.v1_owner_mismatch, 0);
+  assert.equal(Object.hasOwn(counters, "v1_owner_other"), false);
+});
+
 test("media chunk stamps advance while first byte stays fixed and max gap retains the largest", () => {
   const f = fixture();
   f.at(100);

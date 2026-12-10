@@ -833,6 +833,9 @@ function thumbnailCounters(raw, sdk = false) {
         "invalid_image",
         "lifecycle_error",
         "generation_discarded",
+        "v1_owner_camera",
+        "v1_owner_parent",
+        "v1_owner_mismatch",
       ]
     : [
         ...["push_http", "push_refresh", "local_cover", "unknown"].flatMap((source) =>
