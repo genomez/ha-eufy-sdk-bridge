@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
+import { Device } from "@mega-yfue/eufy-sdk";
 import { wireDeviceEvents } from "../src/device-events.mjs";
 import { createState } from "../src/state.mjs";
 import { createWsServer } from "../src/ws-server.mjs";
 
 const sn = "fixture-camera";
 const stationSn = "fixture-station";
+const deviceTypes = { T8425: 47, T8416: 104, T8170: 48 };
 
 function fixture(
   t,
@@ -27,6 +29,10 @@ function fixture(
   const messages = [];
   const telemetry = [];
   const debug = [];
+  const device = Device.fromRecord(sn, { model, deviceType: deviceTypes[model], parentSn: stationSn });
+  device.setStationContext({ stationModel: "T9000", channelIsUnambiguous: true });
+  const reportPrivacy = (value) => device.applyParams({ 6250: value ? "1" : "0" });
+  if (privacy !== undefined) reportPrivacy(privacy);
   let lookups = 0;
   const zoom = async (...args) => {
     calls.push(args);
@@ -44,7 +50,8 @@ function fixture(
           sn,
           stationSn,
           model,
-          getProperty: (name) => (name === "privacy" && privacy !== undefined ? { value: privacy } : undefined),
+          hasProperty: (name) => device.hasProperty(name),
+          getPropertyValue: (name) => device.getPropertyValue(name),
           ptz: () => (hasZoom ? { zoom, preset: () => ({ zoom }) } : {}),
         };
       },
@@ -76,11 +83,23 @@ function fixture(
       ),
     );
   const select = (args, action = "lensZoom") => request("device.action", { action, args });
-  return { calls, messages, select, request, propertyWrites, telemetry, debug, lookups: () => lookups };
+  return {
+    calls,
+    messages,
+    select,
+    request,
+    propertyWrites,
+    telemetry,
+    debug,
+    device,
+    reportPrivacy,
+    lookups: () => lookups,
+  };
 }
 
 test("normal WS action sends once per level without a running stream and publishes ACK state", async (t) => {
   const f = fixture(t);
+  assert.equal(f.device.hasProperty("privacy"), false);
   for (const level of [1, 2, 3]) await f.select([level]);
   assert.deepEqual(
     f.calls,
@@ -106,7 +125,8 @@ test("normal WS action sends once per level without a running stream and publish
 test("new lens zoom models use the same acknowledged action on an eligible route", async (t) => {
   for (const model of ["T8416", "T8170"]) {
     await t.test(model, async (sub) => {
-      const f = fixture(sub, { model, privacy: false });
+      const f = fixture(sub, { model, privacy: model === "T8416" ? false : undefined });
+      assert.equal(f.device.hasProperty("privacy"), model === "T8416");
       await f.select([2]);
       assert.deepEqual(f.calls, [[2, undefined, { requireAcknowledgement: true }]]);
       assert.deepEqual(f.messages, [
@@ -136,7 +156,6 @@ test("zoom validates exact integer choices and rejects unsupported model or topo
     "inconsistent parent": { parentLink: "conflicting" },
     conflict: { conflicts: [stationSn] },
     "zoom action missing": { hasZoom: false },
-    "privacy reported on": { model: "T8416", privacy: true },
   })) {
     await t.test(label, async (sub) => {
       const f = fixture(sub, options);
@@ -146,6 +165,26 @@ test("zoom validates exact integer choices and rejects unsupported model or topo
       assert.deepEqual(f.telemetry, []);
     });
   }
+});
+
+test("T8416 requires privacy to be reported off before lens zoom can send", async (t) => {
+  const f = fixture(t, { model: "T8416" });
+  assert.equal(f.device.hasProperty("privacy"), true);
+  assert.equal(f.device.getPropertyValue("privacy"), undefined);
+  await f.select([2]);
+  assert.equal(f.messages.pop().code, "command_unsupported");
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.telemetry, []);
+
+  f.reportPrivacy(false);
+  await f.select([2]);
+  assert.equal(f.messages.pop().ok, true);
+  assert.deepEqual(f.calls, [[2, undefined, { requireAcknowledgement: true }]]);
+
+  f.reportPrivacy(true);
+  await f.select([3]);
+  assert.equal(f.messages.pop().code, "command_unsupported");
+  assert.equal(f.calls.length, 1);
 });
 
 test("generic actions and property writes cannot bypass lens zoom checks", async (t) => {

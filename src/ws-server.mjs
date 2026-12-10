@@ -17,10 +17,10 @@ import { createLightConfirmations, lateContraryEffectsCapability } from "./late-
 import { createRequestEvidence } from "./request-evidence.mjs";
 import { failure as recordingsFailure } from "./recordings-policy.mjs";
 
-// Commands that require an authenticated eufy session — gated in one place before dispatch. (auth.* and
-// solix.* run before this gate, so a client can drive 2FA/captcha and Solix while eufy is still pending.)
 const LENS_ZOOM_MODELS = new Set(["T8425", "T8416", "T8170"]);
 
+// Commands that require an authenticated eufy session — gated in one place before dispatch. (auth.* and
+// solix.* run before this gate, so a client can drive 2FA/captcha and Solix while eufy is still pending.)
 const AUTHED_COMMANDS = new Set([
   "devices.list",
   "device.state",
@@ -523,7 +523,7 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
               topology.rtcMedia !== true ||
               conflicts.includes(dev.sn) ||
               conflicts.includes(dev.stationSn) ||
-              dev.getProperty?.("privacy")?.value === true ||
+              (dev.hasProperty("privacy") && dev.getPropertyValue("privacy") !== false) ||
               typeof ptz?.zoom !== "function"
             )
               return fail("Lens zoom is unavailable", "command_unsupported");
