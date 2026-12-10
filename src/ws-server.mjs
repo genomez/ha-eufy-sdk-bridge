@@ -19,6 +19,8 @@ import { failure as recordingsFailure } from "./recordings-policy.mjs";
 
 // Commands that require an authenticated eufy session — gated in one place before dispatch. (auth.* and
 // solix.* run before this gate, so a client can drive 2FA/captcha and Solix while eufy is still pending.)
+const LENS_ZOOM_MODELS = new Set(["T8425", "T8416", "T8170"]);
+
 const AUTHED_COMMANDS = new Set([
   "devices.list",
   "device.state",
@@ -450,6 +452,7 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
           }
         }
         case "device.set": {
+          if (msg.name === "zoom") return fail("Requested action is unavailable", "command_unsupported");
           const t0 = Date.now();
           pilotLog("command_started");
           ctx.recordCommand?.("started");
@@ -500,6 +503,8 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
           // `{ sn, action, args? }`; args is the positional argument list. Only capability-surface
           // methods are reachable — the same controls the SDK intends a caller to invoke.
           const action = String(msg.action ?? "");
+          if (action === "zoom" || action.endsWith(".zoom"))
+            return fail("Requested action is unavailable", "command_unsupported");
           if (
             action === "lensZoom" &&
             (!Array.isArray(msg.args) || msg.args.length !== 1 || ![1, 2, 3].includes(msg.args[0]))
@@ -513,11 +518,12 @@ export function createWsServer(ctx, httpServer, { allowCommand, requestClocks } 
             const ptz = dev.ptz?.();
             if (
               dev.sn !== msg.sn ||
-              dev.model?.toUpperCase() !== "T8425" ||
+              !LENS_ZOOM_MODELS.has(dev.model?.toUpperCase()) ||
               topology?.parentLink !== "consistent" ||
               topology.rtcMedia !== true ||
               conflicts.includes(dev.sn) ||
               conflicts.includes(dev.stationSn) ||
+              dev.getProperty?.("privacy")?.value === true ||
               typeof ptz?.zoom !== "function"
             )
               return fail("Lens zoom is unavailable", "command_unsupported");

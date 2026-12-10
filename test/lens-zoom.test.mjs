@@ -10,12 +10,28 @@ import { createWsServer } from "../src/ws-server.mjs";
 const sn = "fixture-camera";
 const stationSn = "fixture-station";
 
-function fixture(t, { model = "T8425", rtcMedia = true, conflicts = [], failure } = {}) {
+function fixture(
+  t,
+  {
+    model = "T8425",
+    rtcMedia = true,
+    conflicts = [],
+    failure,
+    privacy,
+    parentLink = "consistent",
+    hasZoom = true,
+  } = {},
+) {
   const calls = [];
+  const propertyWrites = [];
   const messages = [];
   const telemetry = [];
   const debug = [];
   let lookups = 0;
+  const zoom = async (...args) => {
+    calls.push(args);
+    if (failure) throw new Error(failure);
+  };
   const ctx = {
     cfg: {},
     state: createState(),
@@ -28,15 +44,14 @@ function fixture(t, { model = "T8425", rtcMedia = true, conflicts = [], failure 
           sn,
           stationSn,
           model,
-          ptz: () => ({
-            zoom: async (...args) => {
-              calls.push(args);
-              if (failure) throw new Error(failure);
-            },
-          }),
+          getProperty: (name) => (name === "privacy" && privacy !== undefined ? { value: privacy } : undefined),
+          ptz: () => (hasZoom ? { zoom, preset: () => ({ zoom }) } : {}),
         };
       },
-      getCachedDeviceContext: () => ({ parentLink: "consistent", rtcMedia }),
+      async setProperty(...args) {
+        propertyWrites.push(args);
+      },
+      getCachedDeviceContext: () => ({ parentLink, rtcMedia }),
       getInventoryConflicts: () => conflicts,
     },
   };
@@ -48,20 +63,20 @@ function fixture(t, { model = "T8425", rtcMedia = true, conflicts = [], failure 
     ctx.state.clients.delete(owner);
     await ws.closeWebSocketServer();
   });
-  const select = (args) =>
+  const request = (cmd, fields) =>
     ws.handleMessage(
       owner,
       Buffer.from(
         JSON.stringify({
           id: 1,
-          cmd: "device.action",
+          cmd,
           sn,
-          action: "lensZoom",
-          args,
+          ...fields,
         }),
       ),
     );
-  return { calls, messages, select, telemetry, debug, lookups: () => lookups };
+  const select = (args, action = "lensZoom") => request("device.action", { action, args });
+  return { calls, messages, select, request, propertyWrites, telemetry, debug, lookups: () => lookups };
 }
 
 test("normal WS action sends once per level without a running stream and publishes ACK state", async (t) => {
@@ -88,6 +103,20 @@ test("normal WS action sends once per level without a running stream and publish
   );
 });
 
+test("new lens zoom models use the same acknowledged action on an eligible route", async (t) => {
+  for (const model of ["T8416", "T8170"]) {
+    await t.test(model, async (sub) => {
+      const f = fixture(sub, { model, privacy: false });
+      await f.select([2]);
+      assert.deepEqual(f.calls, [[2, undefined, { requireAcknowledgement: true }]]);
+      assert.deepEqual(f.messages, [
+        { event: "lensZoomChanged", deviceSn: sn, level: 2 },
+        { id: 1, ok: true, result: null },
+      ]);
+    });
+  }
+});
+
 test("zoom validates exact integer choices and rejects unsupported model or topology", async (t) => {
   await t.test("invalid arguments never resolve the camera", async (sub) => {
     const f = fixture(sub);
@@ -96,21 +125,40 @@ test("zoom validates exact integer choices and rejects unsupported model or topo
       assert.equal(f.messages.pop().code, "command_rejected");
     }
     assert.equal(f.lookups(), 0);
-      assert.deepEqual(f.telemetry, []);
+    assert.deepEqual(f.telemetry, []);
   });
   for (const [label, options] of Object.entries({
-    sibling: { model: "T8416" },
-    other: { model: "T8426" },
-    legacy: { rtcMedia: false },
+    T8426: { model: "T8426" },
+    T8171: { model: "T8171" },
+    T8134: { model: "T8134" },
+    T8214: { model: "T8214" },
+    "SoloCam without portal media": { model: "T8170", rtcMedia: false },
+    "inconsistent parent": { parentLink: "conflicting" },
     conflict: { conflicts: [stationSn] },
+    "zoom action missing": { hasZoom: false },
+    "privacy reported on": { model: "T8416", privacy: true },
   })) {
     await t.test(label, async (sub) => {
       const f = fixture(sub, options);
       await f.select([1]);
       assert.equal(f.messages.pop().code, "command_unsupported");
       assert.deepEqual(f.calls, []);
+      assert.deepEqual(f.telemetry, []);
     });
   }
+});
+
+test("generic actions and property writes cannot bypass lens zoom checks", async (t) => {
+  const f = fixture(t);
+  for (const action of ["zoom", "preset.zoom", "ptz.zoom"]) {
+    await f.select([2], action);
+    assert.equal(f.messages.pop().code, "command_unsupported");
+  }
+  await f.request("device.set", { name: "zoom", value: 2 });
+  assert.equal(f.messages.pop().code, "command_unsupported");
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.propertyWrites, []);
+  assert.equal(f.lookups(), 0);
 });
 
 test("rejection and timeout each surface once without publishing ACK state", async (t) => {
@@ -148,14 +196,13 @@ test("forwards only scoped lens zoom state with unrecognized levels mapped to un
     for (const level of [1, 2, 3, 4, "3", true, undefined]) {
       eufy.emit("lensZoomChanged", { deviceSn: sn, level, other: "ignored" });
     }
-    assert.deepEqual(
-      events,
-      [1, 2, 3, null, null, null, null].map((level) => ({
-        event: "lensZoomChanged",
-        deviceSn: sn,
-        level,
-      })),
-    );
+    eufy.emit("lensZoomChanged", { deviceSn: "fixture-indoor", level: 2 });
+    eufy.emit("lensZoomChanged", { deviceSn: "fixture-solocam", level: 3 });
+    assert.deepEqual(events, [
+      ...[1, 2, 3, null, null, null, null].map((level) => ({ event: "lensZoomChanged", deviceSn: sn, level })),
+      { event: "lensZoomChanged", deviceSn: "fixture-indoor", level: 2 },
+      { event: "lensZoomChanged", deviceSn: "fixture-solocam", level: 3 },
+    ]);
   } finally {
     stop();
   }
