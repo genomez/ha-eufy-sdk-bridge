@@ -2,7 +2,7 @@
 
 Pair: add-on **0.4.1-s1.experimental.20**, integration/bridge **0.3.1-s1.experimental.20**, SDK **0.2.1-s1.experimental.20**.
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what changed in .19.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what changed in .20.
 
 ## Camera view modes
 
