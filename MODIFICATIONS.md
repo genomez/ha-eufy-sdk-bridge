@@ -1,3 +1,29 @@
+# S1 experimental.20 modifications
+
+Modified on 2026-12-11. Exposes acknowledged Lens zoom, reports push-image ownership checks, and classifies irregular settings files before checking link count.
+
+Changed paths since experimental.19
+
+- `BUILD_PROVENANCE.json`
+- `MODIFICATIONS.md`
+- `PUBLICATION.json`
+- `README.md`
+- `RELEASE_NOTES.md`
+- `SOURCE_MANIFEST.json`
+- `package-lock.json`
+- `package.json`
+- `src/device-events.mjs`
+- `src/diagnostics.mjs`
+- `src/recordings-playback-models.mjs`
+- `src/recordings-progressive-settings.mjs`
+- `src/ws-server.mjs`
+- `test/lens-zoom.test.mjs`
+- `test/media-topology.test.mjs`
+- `test/recordings-playback-models.test.mjs`
+- `test/t9000-media-diagnostics.test.mjs`
+
+## Earlier modifications
+
 # S1 experimental.19 modifications
 
 Modified by genomez on 2026-12-08. Adds View Mode settings and local observations, improves retained device lists, and reports recordings refresh errors.

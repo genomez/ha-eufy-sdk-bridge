@@ -1,12 +1,16 @@
-# S1 experimental.19
+# S1 experimental.20
 
-Pair: add-on **0.4.1-s1.experimental.19**, integration/bridge **0.3.1-s1.experimental.19**, SDK **0.2.1-s1.experimental.19**.
+Pair: add-on **0.4.1-s1.experimental.20**, integration/bridge **0.3.1-s1.experimental.20**, SDK **0.2.1-s1.experimental.20**.
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what changed in .19.
 
 ## Camera view modes
 
 On a T9000 HomeBase S1, View Mode offers Single View and Dual View on T8425 and T8416, and Stacked and four picture-in-picture positions on T8214. See the [release notes](RELEASE_NOTES.md) for camera behavior and rollback instructions.
+
+## Lens zoom
+
+Lens zoom is enabled by default on T8425 cameras paired with a T9000 HomeBase S1. The T8416 and T8170 selects are disabled by default and can be enabled individually. See the [release notes](RELEASE_NOTES.md) for availability and rollback.
 
 ## S1 experimental.15 (historical)
 
